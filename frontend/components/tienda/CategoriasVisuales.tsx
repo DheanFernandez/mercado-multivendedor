@@ -32,15 +32,15 @@ export function CategoriasVisuales({ categorias, modo, etiqueta, className = "" 
         {items.map((c) => {
           const activa = modo.tipo === "boton" && modo.activa === c.id;
           const tono = TONOS[c.clave];
-          const circulo = `flex h-14 w-14 items-center justify-center rounded-full ring-1 transition duration-200 sm:h-[4.5rem] sm:w-[4.5rem] ${
-            activa ? "bg-marca-600 text-white shadow-md ring-marca-600" : `${tono.fondo} ${tono.icono} ring-black/5 group-hover:-translate-y-0.5 group-hover:shadow-md`
+          const circulo = `flex h-16 w-16 items-center justify-center rounded-[1.25rem] transition duration-200 sm:h-[4.75rem] sm:w-[4.75rem] sm:rounded-3xl ${
+            activa ? "bg-marca-500 text-white shadow-md" : `${tono.fondo} ${tono.icono} group-hover:-translate-y-0.5 group-hover:shadow-md`
           }`;
           const contenido = (
             <>
               <span className={circulo}>
-                <IconoCategoria clave={c.clave} className="h-6 w-6 sm:h-8 sm:w-8" />
+                <IconoCategoria clave={c.clave} className="h-7 w-7 sm:h-8 sm:w-8" />
               </span>
-              <span className={`line-clamp-2 text-center text-xs leading-tight sm:text-[0.8rem] ${activa ? "font-bold text-marca-800" : "font-semibold text-tinta"}`}>{c.nombre}</span>
+              <span className={`line-clamp-2 text-center text-xs leading-tight sm:text-[0.8rem] ${activa ? "font-bold text-marca-700" : "font-medium text-tinta"}`}>{c.nombre}</span>
             </>
           );
           const clase = "group flex w-[4.5rem] flex-col items-center gap-1.5 rounded-2xl p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 sm:w-[5.5rem]";
@@ -61,7 +61,7 @@ export function CategoriasVisuales({ categorias, modo, etiqueta, className = "" 
         {!lista && !categorias.error &&
           Array.from({ length: 6 }, (_, i) => (
             <li key={`e${i}`} aria-hidden="true" className="flex w-[4.5rem] shrink-0 animate-pulse flex-col items-center gap-1.5 p-1 sm:w-[5.5rem]">
-              <span className="h-14 w-14 rounded-full bg-crema-200 sm:h-[4.5rem] sm:w-[4.5rem]" />
+              <span className="h-16 w-16 rounded-[1.25rem] bg-crema-200 sm:h-[4.75rem] sm:w-[4.75rem] sm:rounded-3xl" />
               <span className="h-2.5 w-12 rounded bg-crema-200" />
             </li>
           ))}

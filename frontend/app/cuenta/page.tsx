@@ -53,9 +53,9 @@ export default function Cuenta() {
   return (
     <Pagina titulo="Mi cuenta">
       {error && <Mensaje tipo="error">{error}</Mensaje>}
-      {!perfil && !error && <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando…</p>}
+      {!perfil && !error && <p className="text-sm text-tinta-media">Cargando…</p>}
       {perfil && (
-        <dl className="mb-6 space-y-2 text-sm text-zinc-800 dark:text-zinc-200">
+        <dl className="mb-6 space-y-2 text-sm text-tinta">
           <div><dt className="font-medium">Nombre</dt><dd>{perfil.nombres} {perfil.apellidos}</dd></div>
           <div><dt className="font-medium">Correo</dt><dd>{perfil.email}</dd></div>
           <div><dt className="font-medium">Rol</dt><dd>{perfil.rol}</dd></div>

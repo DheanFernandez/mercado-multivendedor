@@ -104,7 +104,7 @@ describe("InicioVista · datos reales (spec 004, E4: CA-UI-04)", () => {
     expect(resumen).toHaveTextContent("3categorías");
   });
 
-  it("banner principal: 3 mensajes editoriales que cambian solo cuando se pide", async () => {
+  it("carrusel principal: 3 mensajes editoriales que se eligen con los indicadores (el avance automático se prueba en BannerPrincipal.test)", async () => {
     render(<InicioVista />);
     const banner = screen.getByRole("region", { name: "Mensajes del mercado" });
     expect(within(banner).getByRole("heading", { name: "Productos frescos del día" })).toBeInTheDocument();

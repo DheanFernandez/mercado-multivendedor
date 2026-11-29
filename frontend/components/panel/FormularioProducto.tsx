@@ -80,7 +80,7 @@ export function FormularioProducto({ inicial, puestos, categorias, soloLectura, 
           ))}
         </Seleccion>
         <Entrada etiqueta="Presentación (opcional)" name="presentacion" maxLength={100} placeholder="Bolsa de 1 kg" defaultValue={inicial?.presentacion ?? ""} />
-        <label className="block text-sm font-medium text-zinc-700 sm:col-span-2 dark:text-zinc-300">
+        <label className="block text-sm font-medium text-tinta-media sm:col-span-2">
           Descripción (opcional)
           <textarea name="descripcion" rows={4} maxLength={2000} defaultValue={inicial?.descripcion ?? ""} className={clasesCampo} />
         </label>

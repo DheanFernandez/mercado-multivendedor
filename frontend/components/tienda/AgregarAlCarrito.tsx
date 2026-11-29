@@ -25,12 +25,21 @@ export function useAgregarAlCarrito() {
   const sesionCaducada = useSesionCaducada();
   const [enviando, setEnviando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<AvisoCarrito | null>(null);
+  /** Producto recién agregado: su botón muestra «Agregado» unos instantes (confirmación en el lugar de la acción). */
+  const [agregado, setAgregado] = useState<string | null>(null);
+  useEffect(() => {
+    if (!agregado) return;
+    const t = setTimeout(() => setAgregado(null), 1800);
+    return () => clearTimeout(t);
+  }, [agregado]);
 
   async function agregar(p: ProductoCatalogo) {
     if (enviando) return;
     setEnviando(p.id);
+    setAgregado(null);
     try {
       await agregarAlCarrito(p.id, 1);
+      setAgregado(p.id);
       setAviso({ id: Date.now(), tipo: "ok", texto: `${p.nombre} agregado al carrito` });
     } catch (e) {
       if (!sesionCaducada(e)) setAviso({ id: Date.now(), tipo: "error", texto: mensajeErrorCarrito(e) });
@@ -40,23 +49,41 @@ export function useAgregarAlCarrito() {
   }
 
   const cerrarAviso = useCallback(() => setAviso(null), []);
-  return { sesion, agregar, enviando, aviso, cerrarAviso };
+  return { sesion, agregar, enviando, agregado, aviso, cerrarAviso };
 }
 
 const claseCirculo =
-  "flex h-10 w-10 items-center justify-center rounded-full bg-marca-600 text-white shadow-md ring-4 ring-white transition hover:scale-105 hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-marca-300 disabled:cursor-not-allowed disabled:opacity-60";
+  "flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-marca-600 text-sm font-bold text-white shadow-sm transition-[transform,background-color] duration-150 ease-[var(--ease-salida)] hover:bg-marca-700 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed";
 
-/** Acción circular de la tarjeta según la sesión: cliente → agregar; visitante → ingresar; otros roles → nada. */
-export function BotonAgregar({ producto, sesion, enviando, alAgregar }: { producto: ProductoCatalogo; sesion: Sesion; enviando: string | null; alAgregar: (p: ProductoCatalogo) => void }) {
+/**
+ * Acción de la tarjeta (botón verde de ancho completo) según la sesión: cliente → agregar; visitante → ingresar; otros
+ * roles → nada. Estados: listo («+ Agregar»), enviando (indicador giratorio), agregado (✓ durante 1,8 s). Los errores (sin
+ * stock, sesión, red) se anuncian en el aviso flotante con el mensaje del servidor.
+ */
+export function BotonAgregar({
+  producto,
+  sesion,
+  enviando,
+  agregado = null,
+  alAgregar,
+}: {
+  producto: ProductoCatalogo;
+  sesion: Sesion;
+  enviando: string | null;
+  agregado?: string | null;
+  alAgregar: (p: ProductoCatalogo) => void;
+}) {
   if (sesion.estado === "visitante") {
     return (
       <Link href="/login" aria-label={`Ingresar para agregar ${producto.nombre} al carrito`} title="Ingresar para comprar" className={claseCirculo}>
-        <IconoMas className="h-5 w-5" />
+        <IconoMas className="h-[1.1rem] w-[1.1rem]" />
+        <span aria-hidden="true">Agregar</span>
       </Link>
     );
   }
   if (sesion.estado !== "cliente") return null; // cargando u otros roles (spec 002, CA-F8)
   const esteEnvia = enviando === producto.id;
+  const listo = agregado === producto.id;
   return (
     <button
       type="button"
@@ -65,9 +92,21 @@ export function BotonAgregar({ producto, sesion, enviando, alAgregar }: { produc
       aria-busy={esteEnvia}
       aria-label={`Agregar ${producto.nombre} al carrito`}
       title="Agregar al carrito"
-      className={claseCirculo}
+      className={`${claseCirculo} ${listo ? "bg-marca-700" : ""} ${enviando !== null && !esteEnvia ? "opacity-60" : ""}`}
     >
-      {esteEnvia ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <IconoMas className="h-5 w-5" />}
+      {esteEnvia ? (
+        <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+      ) : listo ? (
+        <>
+          <IconoVisto className="h-[1.1rem] w-[1.1rem] animate-confirmar" />
+          <span aria-hidden="true">Agregado</span>
+        </>
+      ) : (
+        <>
+          <IconoMas className="h-[1.1rem] w-[1.1rem]" />
+          <span aria-hidden="true">Agregar</span>
+        </>
+      )}
     </button>
   );
 }

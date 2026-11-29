@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
 import { FormularioProducto } from "@/components/panel/FormularioProducto";
 import { GestorImagenes } from "@/components/panel/GestorImagenes";
+import { InventarioProducto } from "@/components/panel/InventarioProducto";
 import { Aviso, Cargando, Contenedor, Insignia, claseBoton } from "@/components/comun";
 import { actualizarProducto, cambiarEstadoProducto, listarCategorias, listarCategoriasGestion, misPuestos, obtenerProducto } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
@@ -55,10 +56,11 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
         </>
       }
     >
-      <div className="max-w-3xl space-y-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
+        <div className="min-w-0 space-y-6">
         <div className="flex flex-wrap items-center gap-3">
           <Insignia estado={p.estado} />
-          {puesto && <span className="text-sm text-zinc-500">Puesto {puesto.codigo}</span>}
+          {puesto && <span className="text-sm text-tinta-suave">Puesto {puesto.codigo}</span>}
           {!soloLectura && (p.estado === "PUBLICADO" ? (
             <button type="button" className={claseBoton("secundario")} onClick={() => cambiarEstado("DESACTIVAR")}>Desactivar</button>
           ) : (
@@ -66,7 +68,7 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
           ))}
         </div>
         {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="rounded-3xl bg-white p-5 shadow-tarjeta ring-1 ring-crema-200 sm:p-6">
           <FormularioProducto
             key={`${p.nombre}|${p.precio}|${p.categoriaId}|${p.unidadVenta}`}
             inicial={p}
@@ -82,8 +84,12 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
             }}
           />
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="rounded-3xl bg-white p-5 shadow-tarjeta ring-1 ring-crema-200 sm:p-6">
           <GestorImagenes producto={p} soloLectura={soloLectura} alCambiar={setEditado} />
+        </div>
+        </div>
+        <div className="min-w-0 rounded-3xl bg-white p-5 shadow-tarjeta ring-1 ring-crema-200 sm:p-6 lg:sticky lg:top-24">
+          <InventarioProducto productoId={p.id} soloLectura={soloLectura} />
         </div>
       </div>
     </Contenedor>

@@ -109,7 +109,7 @@ function Gestion() {
     await operar(() => actualizarComerciante(id, { nombreComercial: nombre }), "Nombre comercial actualizado.");
   }
 
-  const tarjeta = "rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900";
+  const tarjeta = "rounded-xl border border-crema-200 bg-white p-5";
 
   return (
     <Contenedor titulo="Comerciantes" acciones={<><Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link><Link href="/panel" className={claseBoton("secundario")}>← Administración</Link></>}>
@@ -118,12 +118,12 @@ function Gestion() {
 
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
         <section className={tarjeta} aria-labelledby="t-perfil">
-          <h2 id="t-perfil" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Usuarios comerciantes sin perfil</h2>
-          <p className="mb-4 text-sm text-zinc-500">
+          <h2 id="t-perfil" className="mb-1 text-lg font-medium text-tinta">Usuarios comerciantes sin perfil</h2>
+          <p className="mb-4 text-sm text-tinta-suave">
             Registre el perfil comercial de un usuario con rol Comerciante. Para convertir una cuenta existente en comerciante, cambie su rol en <Link href="/panel/usuarios" className="underline">Usuarios</Link>.
           </p>
           {sinPerfil.length === 0 ? (
-            <p className="text-sm text-zinc-500">No hay usuarios con rol Comerciante pendientes de perfil.</p>
+            <p className="text-sm text-tinta-suave">No hay usuarios con rol Comerciante pendientes de perfil.</p>
           ) : (
             <form onSubmit={registrarPerfil} noValidate className="grid gap-3">
               <fieldset disabled={ocupado} className="contents">
@@ -139,8 +139,8 @@ function Gestion() {
         </section>
 
         <section className={tarjeta} aria-labelledby="t-invitar">
-          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Invitar nuevo comerciante</h2>
-          <p className="mb-4 text-sm text-zinc-500">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
+          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-tinta">Invitar nuevo comerciante</h2>
+          <p className="mb-4 text-sm text-tinta-suave">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
           <form onSubmit={invitar} noValidate className="grid gap-3 sm:grid-cols-2">
             <fieldset disabled={ocupado} className="contents">
               <Entrada etiqueta="Nombres" name="nombres" required maxLength={100} />
@@ -154,31 +154,31 @@ function Gestion() {
         </section>
       </div>
 
-      <h2 className="mb-3 text-lg font-medium text-zinc-900 dark:text-zinc-50">Comerciantes registrados</h2>
+      <h2 className="mb-3 text-lg font-medium text-tinta">Comerciantes registrados</h2>
       {tabla.cargando && <Cargando />}
       {tabla.datos && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="overflow-x-auto rounded-xl border border-crema-200 bg-white">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-zinc-800">
+              <thead className="border-b border-crema-200 text-xs uppercase text-tinta-suave">
                 <tr><th className="px-4 py-3">Nombre comercial</th><th className="px-4 py-3">Titular</th><th className="px-4 py-3">Correo</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Acciones</th></tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <tbody className="divide-y divide-crema-200">
                 {tabla.datos.map((c) => {
                   const u = porId.get(c.usuarioId);
                   return (
                     <tr key={c.id}>
-                      <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">
+                      <td className="px-4 py-3 font-medium text-tinta">
                         {editando === c.id ? (
                           <form onSubmit={(e) => guardarNombre(e, c.id)} className="flex gap-2">
-                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-crema-300 px-2 py-1 text-sm" />
                             <button type="submit" className={claseBoton("primario")} disabled={ocupado}>Guardar</button>
                             <button type="button" className={claseBoton("secundario")} onClick={() => setEditando(null)}>Cancelar</button>
                           </form>
                         ) : c.nombreComercial}
                       </td>
                       <td className="px-4 py-3">{u ? `${u.nombres} ${u.apellidos}` : "—"}</td>
-                      <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">{u?.email ?? "—"}</td>
+                      <td className="px-4 py-3 text-tinta-media">{u?.email ?? "—"}</td>
                       <td className="px-4 py-3">{c.estado === "ACTIVO" ? "Activo" : "Suspendido"}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
@@ -191,7 +191,7 @@ function Gestion() {
                     </tr>
                   );
                 })}
-                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-500">Aún no hay comerciantes registrados.</td></tr>}
+                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-tinta-suave">Aún no hay comerciantes registrados.</td></tr>}
               </tbody>
             </table>
           </div>

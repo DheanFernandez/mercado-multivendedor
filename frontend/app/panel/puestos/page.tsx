@@ -71,8 +71,8 @@ function Gestion() {
       {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
       {mensaje && <div className="mb-4"><Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso></div>}
 
-      <section className="mb-8 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="t-puesto">
-        <h2 id="t-puesto" className="mb-4 text-lg font-medium text-zinc-900 dark:text-zinc-50">Registrar puesto y asignarlo a un comerciante</h2>
+      <section className="mb-8 rounded-xl border border-crema-200 bg-white p-5" aria-labelledby="t-puesto">
+        <h2 id="t-puesto" className="mb-4 text-lg font-medium text-tinta">Registrar puesto y asignarlo a un comerciante</h2>
         {comerciantes.datos && activos.length === 0 ? (
           <Aviso tipo="info">Primero registre un comerciante activo en <Link href="/panel/comerciantes" className="underline">Comerciantes</Link>.</Aviso>
         ) : (
@@ -91,7 +91,7 @@ function Gestion() {
       </section>
 
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-lg font-medium text-zinc-900 dark:text-zinc-50">Puestos registrados</h2>
+        <h2 className="text-lg font-medium text-tinta">Puestos registrados</h2>
         <div className="w-full max-w-xs">
           <Seleccion etiqueta="Filtrar por comerciante" value={filtro} onChange={(e) => { setFiltro(e.target.value); setPagina(1); }}>
             <option value="">Todos</option>
@@ -102,12 +102,12 @@ function Gestion() {
       {puestos.cargando && <Cargando />}
       {puestos.datos && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="overflow-x-auto rounded-xl border border-crema-200 bg-white">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-zinc-800">
+              <thead className="border-b border-crema-200 text-xs uppercase text-tinta-suave">
                 <tr><th className="px-4 py-3">Código</th><th className="px-4 py-3">Nombre</th><th className="px-4 py-3">Comerciante</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Acciones</th></tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <tbody className="divide-y divide-crema-200">
                 {puestos.datos.map((p) =>
                   editando === p.id ? (
                     <tr key={p.id}>
@@ -125,7 +125,7 @@ function Gestion() {
                     </tr>
                   ) : (
                     <tr key={p.id}>
-                      <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">{p.codigo}</td>
+                      <td className="px-4 py-3 font-medium text-tinta">{p.codigo}</td>
                       <td className="px-4 py-3">{p.nombre}</td>
                       <td className="px-4 py-3">{nombres.get(p.comercianteId) ?? "—"}</td>
                       <td className="px-4 py-3">{p.estado === "ACTIVO" ? "Activo" : "Inactivo"}</td>
@@ -140,7 +140,7 @@ function Gestion() {
                     </tr>
                   ),
                 )}
-                {puestos.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-500">No hay puestos registrados.</td></tr>}
+                {puestos.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-tinta-suave">No hay puestos registrados.</td></tr>}
               </tbody>
             </table>
           </div>

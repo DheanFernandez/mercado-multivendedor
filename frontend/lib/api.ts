@@ -1,7 +1,20 @@
 "use client";
 
 import { supabase } from "@/lib/supabase";
-import type { Carrito, Categoria, Comerciante, Pagina, Perfil, Producto, ProductoCatalogo, Puesto, Rol } from "@/lib/tipos";
+import type {
+  Carrito,
+  Categoria,
+  Comerciante,
+  ExistenciasProducto,
+  MovimientoInventario,
+  Pagina,
+  Perfil,
+  Producto,
+  ProductoCatalogo,
+  Puesto,
+  Rol,
+  TipoMovimientoManual,
+} from "@/lib/tipos";
 
 export type { Perfil } from "@/lib/tipos";
 
@@ -175,3 +188,15 @@ export const actualizarCantidadCarrito = (productoId: string, cantidad: number) 
 export const quitarDelCarrito = (productoId: string) =>
   peticion<Carrito>(`/api/v1/carrito/items/${encodeURIComponent(productoId)}`, { method: "DELETE" }, true);
 export const vaciarCarrito = () => peticion<Carrito>("/api/v1/carrito", { method: "DELETE" }, true);
+
+// ───── Inventario (comerciante titular: lectura y escritura; administrador: solo lectura) ─────
+
+export const listarInventario = (f: { puestoId?: string; pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<ExistenciasProducto>>(`/api/v1/inventario${consulta({ ...f })}`, {}, true);
+export const consultarInventario = (productoId: string) =>
+  peticion<ExistenciasProducto>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}`, {}, true);
+export const listarMovimientos = (productoId: string, f: { pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<MovimientoInventario>>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}/movimientos${consulta({ ...f })}`, {}, true);
+/** INGRESO y DEVOLUCION suman unidades (> 0); AJUSTE acepta negativos y exige motivo. El servidor valida todo. */
+export const registrarMovimiento = (productoId: string, d: { tipo: TipoMovimientoManual; cantidad: number; motivo?: string }) =>
+  peticion<ExistenciasProducto>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}/movimientos`, json("POST", d), true);

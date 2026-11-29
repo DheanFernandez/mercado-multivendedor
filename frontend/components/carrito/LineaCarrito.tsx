@@ -10,9 +10,9 @@ import type { Carrito, LineaCarrito as Linea } from "@/lib/tipos";
 import { useSesionCaducada } from "@/lib/useSesionCaducada";
 
 const claseBotonPaso =
-  "flex h-8 w-8 items-center sm:h-9 sm:w-9 justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-35 dark:text-zinc-200 dark:hover:bg-zinc-800";
+  "flex h-8 w-8 items-center sm:h-9 sm:w-9 justify-center rounded-lg text-tinta transition-[transform,background-color] hover:bg-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 disabled:cursor-not-allowed disabled:opacity-35";
 const claseAccionTexto =
-  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm sm:px-3 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm sm:px-3 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * Una línea del carrito (spec 002-carrito, CA-F2, CA-F4–CA-F7, CA-F10; presentación: spec 004, CA-CAR-02 y CA-CAR-03).
@@ -56,7 +56,7 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
   const quitar = (
     <button
       type="button"
-      className={`${claseAccionTexto} text-zinc-600 hover:bg-red-50 hover:text-red-700 dark:text-zinc-300 dark:hover:bg-red-950/40 dark:hover:text-red-300`}
+      className={`${claseAccionTexto} text-tinta-media hover:bg-red-50 hover:text-red-700`}
       disabled={enviando}
       onClick={() => void ejecutar(() => quitarDelCarrito(linea.productoId))}
     >
@@ -66,7 +66,7 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
     </button>
   );
   const guardando = enviando && (
-    <span role="status" className="text-sm text-zinc-500">
+    <span role="status" className="text-sm text-tinta-suave">
       Guardando…
     </span>
   );
@@ -74,25 +74,25 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
   return (
     <li
       data-estado={linea.estado}
-      className={`flex gap-3 py-4 sm:gap-4 ${aviso ? "-mx-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-2 dark:bg-amber-950/30" : ""}`}
+      className={`flex gap-3 py-4 sm:gap-4 ${aviso ? "-mx-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-2" : ""}`}
     >
-      <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 sm:h-20 sm:w-20 dark:bg-emerald-950/40 dark:text-emerald-400">
+      <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-crema-100 text-marca-700 sm:h-20 sm:w-20">
         <IconoCanasta className="h-6 w-6 sm:h-8 sm:w-8" />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            {linea.nombre && <p className="font-medium text-zinc-900 dark:text-zinc-50">{linea.nombre}</p>}
+            {linea.nombre && <p className="font-semibold text-tinta">{linea.nombre}</p>}
             {linea.precioUnitario && (
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              <p className="text-sm text-tinta-suave">
                 <span>{precioTexto(linea.precioUnitario)}</span> / {unidadCorta(linea.unidadVenta ?? "")}
                 {linea.presentacion ? ` · ${linea.presentacion}` : ""}
               </p>
             )}
-            {aviso && <p className="text-sm font-medium text-amber-800 dark:text-amber-300">{aviso}</p>}
+            {aviso && <p className="text-sm font-medium text-amber-800">{aviso}</p>}
           </div>
           {linea.subtotal && (
-            <p data-subtotal-linea className={`shrink-0 text-base font-semibold ${aviso ? "text-zinc-400 line-through" : "text-zinc-900 dark:text-zinc-50"}`}>
+            <p data-subtotal-linea className={`shrink-0 animate-aparecer text-base font-bold tabular-nums ${aviso ? "text-tinta-suave line-through" : "text-marca-700"}`}>
               {precioTexto(linea.subtotal)}
             </p>
           )}
@@ -104,7 +104,7 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
           </div>
         ) : (
           <form onSubmit={actualizar} noValidate className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
-            <div className="inline-flex items-center rounded-full border border-zinc-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="inline-flex items-center rounded-xl bg-crema-100 p-0.5">
               <button type="button" className={claseBotonPaso} aria-label={`Restar uno a ${nombre}`} disabled={enviando || linea.cantidad <= 1} onClick={() => paso(-1)}>
                 <IconoMenos className="h-4 w-4" />
               </button>
@@ -115,13 +115,13 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
                 disabled={enviando}
-                className="w-11 border-0 bg-transparent px-1 py-1.5 sm:w-14 text-center text-sm font-medium text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 disabled:text-zinc-400 dark:text-zinc-50"
+                className="w-11 border-0 bg-transparent px-1 py-1.5 sm:w-14 text-center text-sm font-medium text-tinta focus:outline-none focus:ring-2 focus:ring-marca-600/30 disabled:text-tinta-suave"
               />
               <button type="button" className={claseBotonPaso} aria-label={`Sumar uno a ${nombre}`} disabled={enviando || linea.cantidad >= tope} onClick={() => paso(1)}>
                 <IconoMas className="h-4 w-4" />
               </button>
             </div>
-            <button type="submit" className={`${claseAccionTexto} text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40`} disabled={enviando}>
+            <button type="submit" className={`${claseAccionTexto} text-marca-800 hover:bg-marca-50`} disabled={enviando}>
               Actualizar
             </button>
             {quitar}

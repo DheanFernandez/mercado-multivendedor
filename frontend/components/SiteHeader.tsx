@@ -28,10 +28,10 @@ export function SiteHeader() {
   const sesion = useSesionEncabezado();
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-crema-300/70 bg-crema-50/85 font-sans backdrop-blur-md">
+      <header className="sticky top-0 z-30 bg-marca-100/90 font-sans backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[4.5rem]">
           <Marca />
-          <nav aria-label="Principal" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Principal" className="hidden shrink-0 items-center gap-0.5 md:flex lg:gap-1">
             <Suspense fallback={<EnlacesPrincipales sesion={sesion} ruta={null} />}>
               <ConRuta>{(ruta) => <EnlacesPrincipales sesion={sesion} ruta={ruta} />}</ConRuta>
             </Suspense>
@@ -90,7 +90,7 @@ function useSesionEncabezado(): SesionEncabezado {
 // ───── Encabezado (escritorio) ─────
 
 const claseEnlace =
-  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold text-tinta-suave transition-colors hover:bg-white hover:text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 aria-[current=page]:bg-marca-100 aria-[current=page]:text-marca-800";
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-semibold lg:px-3.5 text-tinta-media transition-colors hover:bg-white/80 hover:text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 aria-[current=page]:bg-white aria-[current=page]:text-marca-700 aria-[current=page]:shadow-sm";
 
 function EnlacesPrincipales({ sesion, ruta }: { sesion: SesionEncabezado; ruta: string | null }) {
   const enlace = (href: string, texto: ReactNode) => (
@@ -126,7 +126,7 @@ function EnlacesPrincipales({ sesion, ruta }: { sesion: SesionEncabezado; ruta: 
           {enlace("/login", "Ingresar")}
           <Link
             href="/registro"
-            className="ml-1 rounded-full bg-marca-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
+            className="ml-1 whitespace-nowrap rounded-xl bg-marca-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
           >
             Crear cuenta
           </Link>
@@ -154,7 +154,7 @@ function destinosInferiores(sesion: SesionEncabezado): Destino[] {
 function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: string | null }) {
   return (
     <nav aria-label="Accesos rápidos" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 font-sans md:hidden">
-      <ul className="flex items-end justify-around rounded-[1.75rem] bg-white/95 px-1.5 pb-2 pt-2 shadow-flotante ring-1 ring-crema-300/80 backdrop-blur-md">
+      <ul className="flex items-end justify-around rounded-[2rem] bg-white/95 px-1.5 pb-2 pt-2 shadow-flotante ring-1 ring-black/5 backdrop-blur-md">
         {destinosInferiores(sesion).map((d) => {
           const actual = esActual(ruta, d.href);
           const Icono = d.icono;
@@ -162,7 +162,7 @@ function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: strin
             <li key={d.href} className="flex min-w-0 flex-1 justify-center">
               {d.central ? (
                 <Link href={d.href} aria-current={actual ? "page" : undefined} className="group -mt-7 flex flex-col items-center gap-1 rounded-2xl px-1 focus-visible:outline-none">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-marca-600 text-white shadow-lg ring-4 ring-white transition-colors group-hover:bg-marca-700 group-focus-visible:ring-marca-300">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-marca-500 text-white shadow-lg ring-4 ring-white transition-colors group-hover:bg-marca-600 group-focus-visible:ring-marca-300">
                     <Icono className="h-6 w-6" />
                   </span>
                   <span className={`text-[0.7rem] font-semibold ${actual ? "text-marca-700" : "text-tinta-suave"}`}>{d.texto}</span>
@@ -173,7 +173,7 @@ function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: strin
                   aria-current={actual ? "page" : undefined}
                   className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-2 py-1 text-[0.7rem] font-medium text-tinta-suave transition-colors hover:text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 aria-[current=page]:font-bold aria-[current=page]:text-marca-700"
                 >
-                  <span className={`flex h-8 w-12 items-center justify-center rounded-full transition-colors ${actual ? "bg-marca-100" : ""}`}>
+                  <span className={`flex h-8 w-12 items-center justify-center rounded-full transition-colors ${actual ? "bg-marca-500 text-white shadow-sm" : ""}`}>
                     <Icono className="h-[1.3rem] w-[1.3rem]" />
                   </span>
                   <span className="max-w-full truncate">{d.texto}</span>
@@ -203,7 +203,7 @@ function Marca() {
       <LogoMercado className="h-9 w-9 shrink-0 drop-shadow-sm" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-[1.05rem] font-extrabold leading-tight tracking-tight sm:text-lg">Mercado de Abastos</span>
-        <span aria-hidden="true" className="hidden truncate text-xs font-medium text-tinta-suave sm:block">
+        <span aria-hidden="true" className="hidden truncate text-xs font-medium text-tinta-media lg:block">
           Productos frescos del mercado
         </span>
       </span>
@@ -225,7 +225,7 @@ function Marca() {
       aria-expanded={panel.expandido}
       aria-controls={panel.idControlado}
       title={panel.expandido ? "Ocultar categorías" : "Mostrar categorías"}
-      className={`${clases} hover:bg-white`}
+      className={`${clases} hover:bg-white/70`}
     >
       {contenido}
       <IconoPanelLateral abierto={panel.expandido} className="h-5 w-5 shrink-0 text-tinta-suave transition-colors group-hover:text-marca-700" />

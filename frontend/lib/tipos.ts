@@ -105,3 +105,30 @@ export interface Carrito {
   /** true si alguna línea no se puede comprar tal cual (producto no disponible o cantidad sobre el stock). */
   requiereRevision: boolean;
 }
+
+// ───── Inventario del comerciante (backend: modules/inventory; HU14, HU15) ─────
+
+export type TipoMovimientoManual = "INGRESO" | "DEVOLUCION" | "AJUSTE";
+export type TipoMovimiento = TipoMovimientoManual | "VENTA" | "RESERVA" | "LIBERACION";
+
+/** Existencias de un producto. `stockDisponible` = físico − reservado (lo calcula el servidor). */
+export interface ExistenciasProducto {
+  productoId: string;
+  puestoId: string;
+  stockFisico: number;
+  stockReservado: number;
+  stockDisponible: number;
+}
+
+export interface MovimientoInventario {
+  id: string;
+  tipo: TipoMovimiento;
+  variacionFisica: number;
+  variacionReservada: number;
+  stockFisicoDespues: number;
+  stockReservadoDespues: number;
+  motivo: string | null;
+  actorId: string | null;
+  referencia: string | null;
+  creadoEn: string;
+}

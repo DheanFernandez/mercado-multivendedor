@@ -50,7 +50,7 @@ function Gestion() {
 
   return (
     <Contenedor titulo="Categorías de productos" acciones={<Link href="/panel" className={claseBoton("secundario")}>← Administración</Link>}>
-      <form onSubmit={crear} className="mb-6 grid gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end dark:border-zinc-800 dark:bg-zinc-900">
+      <form onSubmit={crear} className="mb-6 grid gap-3 rounded-xl border border-crema-200 bg-white p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
         <Entrada etiqueta="Nombre" name="nombre" required maxLength={80} />
         <Entrada etiqueta="Descripción (opcional)" name="descripcion" maxLength={500} />
         <button type="submit" className={claseBoton("primario")}>Crear categoría</button>
@@ -59,9 +59,9 @@ function Gestion() {
       {cargando && <Cargando />}
       {datos && (
         datos.length === 0 ? (
-          <p className="py-10 text-center text-zinc-500">Aún no hay categorías. Cree la primera.</p>
+          <p className="py-10 text-center text-tinta-suave">Aún no hay categorías. Cree la primera.</p>
         ) : (
-          <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className="divide-y divide-crema-200 rounded-xl border border-crema-200 bg-white">
             {datos.map((c) => (
               <li key={c.id} className="p-4">
                 {editando === c.id ? (
@@ -74,11 +74,11 @@ function Gestion() {
                 ) : (
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-tinta">
                         {c.nombre}{" "}
-                        <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${c.activa ? "bg-green-100 text-green-800" : "bg-zinc-200 text-zinc-700"}`}>{c.activa ? "Activa" : "Inactiva"}</span>
+                        <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${c.activa ? "bg-green-100 text-green-800" : "bg-crema-200 text-tinta-media"}`}>{c.activa ? "Activa" : "Inactiva"}</span>
                       </p>
-                      {c.descripcion && <p className="text-sm text-zinc-500">{c.descripcion}</p>}
+                      {c.descripcion && <p className="text-sm text-tinta-suave">{c.descripcion}</p>}
                     </div>
                     <button type="button" className={claseBoton("secundario")} onClick={() => setEditando(c.id)}>Editar</button>
                     <button type="button" className={claseBoton("secundario")} onClick={() => ejecutar(() => cambiarDisponibilidadCategoria(c.id, !c.activa))}>

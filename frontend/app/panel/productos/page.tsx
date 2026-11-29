@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ImagenProducto } from "@/components/catalogo/TarjetaProducto";
 import { Acceso } from "@/components/panel/Acceso";
 import { Aviso, Cargando, Contenedor, Insignia, Paginacion, Seleccion, claseBoton } from "@/components/comun";
-import { cambiarEstadoProducto, listarProductos } from "@/lib/api";
+import { cambiarEstadoProducto, listarInventario, listarProductos } from "@/lib/api";
 import { precioTexto, unidadCorta } from "@/lib/formato";
 import { mensajeError, useCarga } from "@/lib/hooks";
 import type { Rol } from "@/lib/tipos";
@@ -25,6 +25,9 @@ function Lista({ esAdmin }: { esAdmin: boolean }) {
   const [pagina, setPagina] = useState(1);
   const [aviso, setAviso] = useState<string | null>(null);
   const { datos, error, cargando, recargar } = useCarga(`${estado}|${pagina}`, () => listarProductos({ estado: estado || undefined, pagina, limite: 10 }));
+  // Existencias de todos los productos visibles (máx. 100 por página en la API); si falla, la lista se muestra igual.
+  const inventario = useCarga("inventario", () => listarInventario({ limite: 100 }).catch(() => null));
+  const disponible = new Map(inventario.datos?.datos.map((x) => [x.productoId, x.stockDisponible]));
 
   async function cambiar(id: string, accion: "PUBLICAR" | "DESACTIVAR") {
     setAviso(null);
@@ -54,23 +57,30 @@ function Lista({ esAdmin }: { esAdmin: boolean }) {
       {datos && (
         <>
           {datos.datos.length === 0 ? (
-            <p className="py-12 text-center text-zinc-500">
-              {esAdmin ? "No hay productos." : <>Aún no tiene productos. <Link href="/panel/productos/nuevo" className="underline">Registre el primero</Link>.</>}
+            <p className="rounded-3xl bg-crema-100 py-12 text-center text-tinta-suave">
+              {esAdmin ? "No hay productos." : <>Aún no tiene productos. <Link href="/panel/productos/nuevo" className="font-semibold text-marca-700 underline">Registre el primero</Link>.</>}
             </p>
           ) : (
-            <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+            <ul className="divide-y divide-crema-200 overflow-hidden rounded-3xl bg-white shadow-tarjeta ring-1 ring-crema-200">
               {datos.datos.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-4 p-4">
-                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-700">
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-crema-100">
                     <ImagenProducto url={p.imagenes[0]?.url} alt={p.nombre} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-zinc-900 dark:text-zinc-50">{p.nombre}</p>
-                    <p className="text-sm text-zinc-500">{precioTexto(p.precio)} / {unidadCorta(p.unidadVenta)}</p>
+                    <p className="truncate font-semibold text-tinta">{p.nombre}</p>
+                    <p className="text-sm text-tinta-suave">
+                      {precioTexto(p.precio)} / {unidadCorta(p.unidadVenta)}
+                      {inventario.datos && (
+                        <span className={`ml-2 font-semibold ${(disponible.get(p.id) ?? 0) > 0 ? "text-marca-700" : "text-red-700"}`}>
+                          {(disponible.get(p.id) ?? 0) > 0 ? `${disponible.get(p.id)} disponibles` : "Sin stock"}
+                        </span>
+                      )}
+                    </p>
                   </div>
                   <Insignia estado={p.estado} />
                   <div className="flex gap-2">
-                    <Link href={`/panel/productos/${p.id}`} className={claseBoton("secundario")}>{esAdmin ? "Ver" : "Editar"}</Link>
+                    <Link href={`/panel/productos/${p.id}`} className={claseBoton("secundario")}>{esAdmin ? "Ver" : "Editar e inventario"}</Link>
                     {!esAdmin && (p.estado === "PUBLICADO" ? (
                       <button type="button" className={claseBoton("secundario")} onClick={() => cambiar(p.id, "DESACTIVAR")}>Desactivar</button>
                     ) : (

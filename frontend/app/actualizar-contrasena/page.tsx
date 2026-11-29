@@ -58,7 +58,7 @@ export default function ActualizarContrasena() {
   return (
     <Pagina titulo="Nueva contraseña">
       {sesion === "cargando" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Verificando enlace…</p>
+        <p className="text-sm text-tinta-media">Verificando enlace…</p>
       ) : (
         <form onSubmit={enviar} noValidate>
           {error && <Mensaje tipo="error">{error}</Mensaje>}

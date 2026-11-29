@@ -23,15 +23,15 @@ export default function PanelInicio() {
         const secciones = admin ? SECCIONES_ADMIN : [{ href: "/panel/productos", titulo: "Mis productos", texto: "Registre, edite y publique los productos de sus puestos." }];
         return (
           <Contenedor titulo={admin ? "Administración" : "Panel del comerciante"}>
-            <p className="mb-6 text-sm text-zinc-600 dark:text-zinc-400">
+            <p className="mb-6 text-sm text-tinta-media">
               Sesión iniciada como {perfil.nombres} {perfil.apellidos} ({perfil.rol}).
             </p>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {secciones.map((s) => (
                 <li key={s.href}>
-                  <Link href={s.href} className="block h-full rounded-xl border border-zinc-200 bg-white p-5 shadow-sm transition hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900">
-                    <h2 className="font-medium text-zinc-900 dark:text-zinc-50">{s.titulo}</h2>
-                    <p className="mt-1 text-sm text-zinc-500">{s.texto}</p>
+                  <Link href={s.href} className="block h-full rounded-xl border border-crema-200 bg-white p-5 shadow-sm transition hover:shadow-md">
+                    <h2 className="font-medium text-tinta">{s.titulo}</h2>
+                    <p className="mt-1 text-sm text-tinta-suave">{s.texto}</p>
                   </Link>
                 </li>
               ))}

@@ -32,7 +32,7 @@ function Formulario() {
         ) : categorias.datos.length === 0 ? (
           <Aviso tipo="info">Aún no hay categorías disponibles. Un administrador debe crearlas primero.</Aviso>
         ) : (
-          <div className="max-w-3xl rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="max-w-3xl rounded-xl border border-crema-200 bg-white p-6">
             <FormularioProducto
               puestos={puestos.datos}
               categorias={categorias.datos}

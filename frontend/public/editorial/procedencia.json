@@ -1,0 +1,28 @@
+[
+  {
+    "archivo": "hero-zanahorias.webp",
+    "origen": "puesto-zanahorias.jpg",
+    "titulo": "Carrots at Ljubljana Central Market",
+    "autor": "domdomegg",
+    "licencia": "CC BY 4.0",
+    "urlLicencia": "https://creativecommons.org/licenses/by/4.0",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Carrots_at_Ljubljana_Central_Market.JPG",
+    "obtenidaEl": "2026-11-25",
+    "sha256Original": "5f37d6a57d1105d58c45026862a0066e3d542e1f8ba05c7db34f02b0317e8ba9",
+    "cambios": "recorte panorámico y conversión a WebP",
+    "ilustrativa": true
+  },
+  {
+    "archivo": "banner-papas.webp",
+    "origen": "papas-tipos.jpg",
+    "titulo": "Types of Potatoes in Peru",
+    "autor": "Cathetovar",
+    "licencia": "CC BY 4.0",
+    "urlLicencia": "https://creativecommons.org/licenses/by/4.0",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Types_of_Potatoes_in_Peru.jpg",
+    "obtenidaEl": "2026-11-25",
+    "sha256Original": "0f082be99421740e305d9b64d551bcd32bb3c40da8f365db8f487be8c5bb5c9c",
+    "cambios": "recorte panorámico y conversión a WebP",
+    "ilustrativa": true
+  }
+]

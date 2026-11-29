@@ -2,7 +2,7 @@
 /**
  * Ejecutor del ENTORNO DE DEMOSTRACIÓN local (spec 004, E2). Se invoca desde backend/ con `npm run db:dev:*` y `npm run demo:api`.
  *
- *   up | ping | migrate | status | seed | fotos | verificar | limpiar | vincular | api | stop | down
+ *   up | ping | migrate | status | seed | fotos | verificar | limpiar | vincular | api | api-local | stop | down
  *
  * Seguridad (CA-DEMO-01): toda orden que se conecta pasa ANTES por la guarda `base-desarrollo.mjs` (solo 127.0.0.1:55434/
  * mercado_dev). Nunca lee DATABASE_URL del .env (Supabase) ni usa `migrate reset`/`db push`. Docker solo opera sobre el
@@ -21,7 +21,11 @@ import { PUERTO_DESARROLLO, ocultarClave, urlDeDesarrollo } from '../../backend/
 import { fotosAsociadas, inspeccionar, limpiar, recuentos, sembrar, sembrarFotos, vincular } from '../../backend/scripts/demo/operaciones-demo.mjs';
 import { CARPETA_FOTOS } from '../../backend/scripts/demo/fotos-demo.mjs';
 import { verificarApi } from '../../backend/scripts/demo/verificar-demo.mjs';
-import { PREFIJO_ID } from '../../backend/scripts/demo/datos-demo.mjs';
+import { PREFIJO_ID, PUESTOS } from '../../backend/scripts/demo/datos-demo.mjs';
+
+/** Emisor de tokens local de las pruebas (no es Supabase) y authId de prueba del comerciante del primer puesto. */
+const EMISOR_LOCAL = 'http://127.0.0.1:54399';
+const AUTH_ID_COMERCIANTE_LOCAL = 'd3e000c2-0000-4000-8000-000000000001';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const backend = join(raiz, 'backend');
@@ -231,6 +235,31 @@ try {
       const imagenes = opcion('imagenes', frontend);
       const { hijo, base, total } = await iniciarApi({ url, puerto, frontend, imagenes });
       console.log(`\nAPI de DEMOSTRACIÓN en ${base} → base ${ocultarClave(url)} (${total} productos publicados). CORS: ${frontend}. Imágenes: ${imagenes}/demo/productos/. Ctrl+C para detenerla.`);
+      await esperarInterrupcion(hijo);
+      break;
+    }
+
+    case 'api-local': {
+      // API para las pruebas de navegador con sesiones (frontend/e2e-real). Igual que `verificar`: emisor de tokens LOCAL
+      // (no contacta Supabase ni crea cuentas), pero el secreto llega por E2E_JWT_SECRET para que Playwright firme sesiones
+      // de cliente y comerciante. Solo para mercado_dev (la guarda se evalúa antes de conectarse).
+      const secreto = process.env.E2E_JWT_SECRET ?? '';
+      if (secreto.length < 32) throw new Error('Defina E2E_JWT_SECRET (al menos 32 caracteres) para firmar las sesiones locales de prueba.');
+      const url = urlDeDesarrollo();
+      const puerto = opcion('puerto', '3120');
+      const frontend = opcion('frontend', 'http://localhost:3220');
+      // Sesión local del comerciante del primer puesto: authId de prueba (no existe en Supabase). «seed» lo devuelve a null.
+      const comerciante = PUESTOS[0].usuario;
+      await conBase(async (db) => {
+        const r = await db.query(`update usuarios set "authId" = $1 where id = $2::uuid and id::text like $3 and ("authId" is null or "authId" = $1)`, [
+          AUTH_ID_COMERCIANTE_LOCAL,
+          comerciante.id,
+          `${PREFIJO_ID}%`,
+        ]);
+        if (r.rowCount !== 1) throw new Error('ABORTADO: no se pudo asignar la sesión local al comerciante de demostración (¿ejecutó «seed»?).');
+      });
+      const { hijo, base, total } = await iniciarApi({ url, puerto, frontend, extra: { SUPABASE_URL: EMISOR_LOCAL, SUPABASE_JWT_SECRET: secreto } });
+      console.log(`\nAPI de PRUEBAS (emisor local ${EMISOR_LOCAL}) en ${base} → ${ocultarClave(url)} (${total} productos). CORS: ${frontend}. Ctrl+C para detenerla.`);
       await esperarInterrupcion(hijo);
       break;
     }

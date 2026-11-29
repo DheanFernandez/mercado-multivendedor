@@ -18,19 +18,19 @@ export function OfertasVista() {
   const carrito = useAgregarAlCarrito();
 
   return (
-    <main className="flex-1 bg-crema-100 font-sans text-tinta">
+    <main className="flex-1 bg-white font-sans text-tinta">
       <FondoSuave>
         <div className={`${claseContenedor} pb-8 pt-6 sm:pb-10 sm:pt-12`}>
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-terracota">Ofertas</p>
+          <p className="text-sm font-semibold text-marca-700">Ofertas</p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-5xl">Ofertas del mercado</h1>
           <p className="mt-3 max-w-2xl text-base text-tinta-suave sm:text-lg">Aquí verás las promociones que publiquen los puestos del mercado.</p>
         </div>
       </FondoSuave>
 
       <div className={`${claseContenedor} space-y-10 pb-16 sm:space-y-14`}>
-        <section aria-labelledby="sin-ofertas" className="relative isolate overflow-hidden rounded-[1.75rem] bg-[linear-gradient(110deg,var(--color-promo)_0%,var(--color-promo-rosa)_100%)] px-6 py-8 ring-1 ring-black/5 sm:px-10 sm:py-10">
+        <section aria-labelledby="sin-ofertas" className="relative isolate overflow-hidden rounded-[1.75rem] bg-[linear-gradient(110deg,var(--color-promo)_0%,var(--color-promo-rosa)_100%)] px-6 py-8 sm:px-10 sm:py-10">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white text-terracota shadow-sm">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white text-marca-700 shadow-sm">
               <IconoEtiqueta className="h-8 w-8" />
             </span>
             <div className="min-w-0 flex-1">
@@ -60,7 +60,7 @@ export function OfertasVista() {
               <ul className={claseGrillaInicio}>
                 {p.datos.map((x) => (
                   <li key={x.id} className="min-w-0">
-                    <TarjetaProducto producto={x} accion={<BotonAgregar producto={x} sesion={carrito.sesion} enviando={carrito.enviando} alAgregar={carrito.agregar} />} />
+                    <TarjetaProducto producto={x} accion={<BotonAgregar producto={x} sesion={carrito.sesion} enviando={carrito.enviando} agregado={carrito.agregado} alAgregar={carrito.agregar} />} />
                   </li>
                 ))}
               </ul>

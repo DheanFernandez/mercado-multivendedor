@@ -45,12 +45,12 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
 
   return (
     <section aria-labelledby="titulo-imagenes" className="space-y-3">
-      <h2 id="titulo-imagenes" className="text-lg font-medium text-zinc-900 dark:text-zinc-50">Imágenes ({producto.imagenes.length}/5)</h2>
+      <h2 id="titulo-imagenes" className="text-lg font-medium text-tinta">Imágenes ({producto.imagenes.length}/5)</h2>
       {error && <Aviso tipo="error">{error}</Aviso>}
       <ul className="flex flex-wrap gap-3">
         {producto.imagenes.map((i) => (
           <li key={i.id} className="w-28">
-            <div className="aspect-square overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-700">
+            <div className="aspect-square overflow-hidden rounded-md border border-crema-200">
               <ImagenProducto url={i.url} alt={i.textoAlternativo ?? producto.nombre} />
             </div>
             {!soloLectura && (
@@ -60,7 +60,7 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
             )}
           </li>
         ))}
-        {producto.imagenes.length === 0 && <li className="text-sm text-zinc-500">Aún no hay imágenes.</li>}
+        {producto.imagenes.length === 0 && <li className="text-sm text-tinta-suave">Aún no hay imágenes.</li>}
       </ul>
       {!soloLectura && producto.imagenes.length < 5 && (
         <label className={`${claseBoton("secundario")} cursor-pointer`}>
@@ -68,7 +68,7 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
           <input type="file" accept={TIPOS.join(",")} className="sr-only" onChange={elegir} disabled={ocupado} />
         </label>
       )}
-      <p className="text-xs text-zinc-500">JPEG, PNG o WebP, hasta 2 MB cada una. Requiere el almacenamiento de imágenes configurado en el servidor.</p>
+      <p className="text-xs text-tinta-suave">JPEG, PNG o WebP, hasta 2 MB cada una. Requiere el almacenamiento de imágenes configurado en el servidor.</p>
     </section>
   );
 }
