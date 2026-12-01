@@ -21,17 +21,17 @@ describe('Documento OpenAPI (spec 005)', () => {
     expect(validado.info.version).toBeTruthy();
   });
 
-  it('documenta exactamente 42 operaciones: la raíz y 41 bajo /api/v1, sin identificadores repetidos', () => {
-    expect(operaciones).toHaveLength(42);
-    expect(OPERACIONES).toHaveLength(42);
+  it('documenta exactamente 52 operaciones: la raíz y 51 bajo /api/v1, sin identificadores repetidos', () => {
+    expect(operaciones).toHaveLength(52);
+    expect(OPERACIONES).toHaveLength(52);
     expect(operaciones.filter((o) => o.ruta === '/')).toHaveLength(1);
-    expect(operaciones.filter((o) => o.ruta.startsWith('/api/v1/'))).toHaveLength(41);
+    expect(operaciones.filter((o) => o.ruta.startsWith('/api/v1/'))).toHaveLength(51);
     const ids = operaciones.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(42);
+    expect(new Set(ids).size).toBe(52);
     expect(operaciones.some((o) => o.ruta.includes('docs'))).toBe(false); // las rutas de Swagger no son funcionales (A1)
   });
 
-  it('declara el esquema Bearer y solo las 6 rutas públicas quedan sin seguridad', () => {
+  it('declara el esquema Bearer y solo las 7 rutas públicas quedan sin seguridad', () => {
     expect(documento.components?.securitySchemes?.['bearerAuth']).toMatchObject({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' });
     const publicas = operaciones.filter((o) => o.op.security?.length === 0).map((o) => `${o.metodo.toUpperCase()} ${o.ruta}`).sort();
     expect(publicas).toEqual([
@@ -40,6 +40,7 @@ describe('Documento OpenAPI (spec 005)', () => {
       'GET /api/v1/catalogo/productos/{id}',
       'GET /api/v1/categorias',
       'GET /api/v1/puestos/publicos',
+      'GET /api/v1/salud',
       'POST /api/v1/auth/registro',
     ]);
     for (const o of operaciones.filter((x) => !publicas.includes(`${x.metodo.toUpperCase()} ${x.ruta}`))) {
@@ -60,7 +61,7 @@ describe('Documento OpenAPI (spec 005)', () => {
     const contenido = (subida.requestBody as { content: Record<string, { schema: { required?: string[]; properties: Record<string, { type: string; format?: string }> } }> }).content;
     expect(Object.keys(contenido)).toEqual(['multipart/form-data']);
     expect(contenido['multipart/form-data']?.schema.properties['archivo']).toMatchObject({ type: 'string', format: 'binary' });
-    expect(contenido['multipart/form-data']?.schema.required).toEqual(['archivo']);
+    expect(contenido['multipart/form-data']?.schema.required).toEqual(['archivo', 'procedencia', 'confirmacion']); // spec 007, CA-UI-13
   });
 
   it('CA-OAS-07 · toda operación declara su éxito real; las protegidas 401, 403 y 503; las que tienen identificador, 404', () => {
@@ -102,10 +103,11 @@ describe('Documento OpenAPI (spec 005)', () => {
     expect(respuestas).not.toMatch(/"contrasena"/); // la contraseña nunca está en un esquema de salida
   });
 
-  it('declara que el contrato no es exhaustivo (CA-OAS-11) y que no hay rutas de Pedidos ni de Pagos', () => {
+  it('declara que el contrato no es exhaustivo (CA-OAS-11), que hay Pedidos y que no hay rutas de Pagos', () => {
     expect(documento.info.description).toMatch(/no es exhaustivo/);
-    expect(documento.info.description).toMatch(/No hay rutas de Pedidos ni de Pagos/);
-    expect(Object.keys(documento.paths).some((p) => /pedido|pago/i.test(p))).toBe(false);
+    expect(documento.info.description).toMatch(/No hay rutas de Pagos/);
+    expect(Object.keys(documento.paths).some((p) => /pedido/i.test(p))).toBe(true);
+    expect(Object.keys(documento.paths).some((p) => /pago/i.test(p))).toBe(false);
   });
 
   it('CA-OAS-09 · openapi/openapi.json versionado es idéntico al documento generado y la generación es determinista', () => {

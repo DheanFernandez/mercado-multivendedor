@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './shared/infrastructure/prisma/prisma.module.js';
 import { StorageModule } from './shared/infrastructure/storage/storage.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { SaludController } from './shared/http/salud/salud.controller.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -18,7 +19,7 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, StorageModule, AuthModule, UsersModule, MerchantsModule, ProductsModule, CatalogModule, InventoryModule, CartModule, OrdersModule, PaymentsModule],
-  controllers: [AppController],
+  controllers: [AppController, SaludController],
   providers: [AppService, { provide: APP_FILTER, useClass: DomainErrorFilter }],
 })
 export class AppModule {}

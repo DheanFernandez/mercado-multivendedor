@@ -1,0 +1,44 @@
+# Blueprint de Render para la API (NestJS). PREPARADO, NO APLICADO: crearlo en Render requiere autorización del
+# responsable. Ver ops/despliegue/README.md (variables, migraciones y verificación).
+#
+# - Sin `preDeployCommand`: las migraciones de producción NO se ejecutan solas; se aplican a mano y con autorización
+#   (`npx prisma migrate deploy` con DIRECT_URL de producción).
+# - autoDeploy desactivado: cada despliegue es una decisión explícita.
+# - Los secretos se cargan en el panel de Render (sync: false); nunca en este archivo.
+services:
+  - type: web
+    name: mercado-api
+    runtime: node
+    rootDir: backend
+    plan: starter
+    region: oregon
+    autoDeploy: false
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL # Supabase: pooler de transacciones (puerto 6543)
+        sync: false
+      - key: DIRECT_URL # Supabase: conexión de sesión (puerto 5432), solo para migraciones
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      - key: SUPABASE_URL # https://<ref>.supabase.co (la API exige https en producción)
+        sync: false
+      - key: SUPABASE_ANON_KEY # clave pública: registro de clientes
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY # SECRETA: invitaciones y Storage
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: productos
+      - key: FRONTEND_URL # origen https del frontend en Vercel (CORS)
+        sync: false
+      - key: PEDIDOS_RESERVA_MINUTOS # plazo para recoger el pedido (reserva de stock); sin valor ⇒ crear pedidos responde 503
+        sync: false
+      - key: PEDIDOS_EXPIRACION_SEGUNDOS # cada cuánto se expiran los pedidos no recogidos (p. ej. 60)
+        value: "60"
+      # SUPABASE_JWT_SECRET no se define: en producción las sesiones se verifican con JWKS (la API no arranca si existe).

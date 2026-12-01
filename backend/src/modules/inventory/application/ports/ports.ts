@@ -59,8 +59,10 @@ export interface InventarioRepository {
 
 /** Puerto hacia Productos y Comerciantes: a qué puesto pertenece un producto y quién es el titular. */
 export interface PropiedadProductoPort {
-  productoConTitular(productoId: string): Promise<{ productoId: string; puestoId: string; usuarioIdTitular: string } | null>;
+  productoConTitular(productoId: string): Promise<{ productoId: string; puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] } | null>;
   idsPuestoDeTitular(usuarioId: string): Promise<string[]>;
+  /** Puestos asignados a un TRABAJADOR_PUESTO. */
+  idsPuestoDeTrabajador(usuarioId: string): Promise<string[]>;
 }
 
 export const toExistencias = (productoId: string, puestoId: string, s: Stock): ExistenciasProducto => ({

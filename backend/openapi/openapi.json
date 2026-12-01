@@ -3,7 +3,7 @@
   "info": {
     "title": "Mercado Multivendedor · API REST",
     "version": "1.0.0",
-    "description": "API REST del monolito modular NestJS de la **Plataforma Integral Multivendedor para la Gestión Comercial y Operativa de un Mercado de Abastos** (IS-488 · Sprint 02).\n\n**Autenticación.** Las rutas protegidas exigen `Authorization: Bearer <JWT de Supabase Auth>`. Las rutas públicas se marcan en el código con `@Public()` y aquí no declaran seguridad. El rol y el estado del usuario se leen de PostgreSQL, nunca del token.\n\n**Alcance.** Documenta las 42 rutas implementadas en `main`. **No hay rutas de Pedidos ni de Pagos**: esos módulos aún no exponen HTTP.\n\n**Limitaciones del contrato (no es exhaustivo).** Los cuerpos de entrada se describen a partir de lo que cada controlador lee y no sustituyen la validación de los casos de uso, que puede ser más estricta. Los esquemas de respuesta se describen a mano desde las entidades. Un fallo de la base de datos responde 500 con el cuerpo estándar de NestJS y no se documenta como 503. Los roles son informativos (matriz AC04 del 2026-11-16)."
+    "description": "API REST del monolito modular NestJS de la **Plataforma Integral Multivendedor para la Gestión Comercial y Operativa de un Mercado de Abastos** (IS-488 · Sprint 02).\n\n**Autenticación.** Las rutas protegidas exigen `Authorization: Bearer <JWT de Supabase Auth>`. Las rutas públicas se marcan en el código con `@Public()` y aquí no declaran seguridad. El rol y el estado del usuario se leen de PostgreSQL, nunca del token.\n\n**Alcance.** Documenta las 51 rutas bajo `/api/v1` de la rama `feat/mvp-tienda`, incluidos los Pedidos con recojo en el puesto y pago presencial. **No hay rutas de Pagos**: no se cobra en línea ni se registra ningún pago antes de la entrega.\n\n**Limitaciones del contrato (no es exhaustivo).** Los cuerpos de entrada se describen a partir de lo que cada controlador lee y no sustituyen la validación de los casos de uso, que puede ser más estricta. Los esquemas de respuesta se describen a mano desde las entidades. Un fallo de la base de datos responde 500 con el cuerpo estándar de NestJS y no se documenta como 503. Los roles son informativos (matriz AC04 del 2026-11-16)."
   },
   "servers": [
     {
@@ -65,6 +65,39 @@
               "text/html": {
                 "schema": {
                   "$ref": "#/components/schemas/Saludo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/salud": {
+      "get": {
+        "operationId": "sistema_salud",
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Salud de la API y de la base de datos",
+        "description": "Para el health check del alojamiento y la supervisión: 200 si la base responde en menos de 3 s y su sesión está en UTC (requisito del adaptador de Prisma para las fechas); 503 si no. Sin datos sensibles.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Servicio y base de datos operativos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Salud"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no responde o su zona horaria no es UTC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1401,7 +1434,7 @@
           "Comerciantes y puestos"
         ],
         "summary": "Listar puestos",
-        "description": "Un comerciante ve solo los de su propio comercio.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR; COMERCIANTE. La autorización real la aplican los casos de uso.",
+        "description": "Un comerciante ve solo los de su propio comercio.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR; COMERCIANTE; TRABAJADOR_PUESTO (puestos asignados). La autorización real la aplican los casos de uso.",
         "security": [
           {
             "bearerAuth": []
@@ -1556,7 +1589,7 @@
           "Comerciantes y puestos"
         ],
         "summary": "Consultar un puesto",
-        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR; COMERCIANTE titular. La autorización real la aplican los casos de uso.",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR; COMERCIANTE titular; TRABAJADOR_PUESTO asignado. La autorización real la aplican los casos de uso.",
         "security": [
           {
             "bearerAuth": []
@@ -1886,6 +1919,318 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/puestos/{id}/trabajadores": {
+      "get": {
+        "operationId": "puestos_trabajadores_listar",
+        "tags": [
+          "Comerciantes y puestos"
+        ],
+        "summary": "Listar los trabajadores asignados a un puesto",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR; COMERCIANTE titular. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asignaciones del puesto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AsignacionTrabajador"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos de entrada inválidos. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorNest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El puesto no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del puesto.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/puestos/{id}/trabajadores/{usuarioId}": {
+      "put": {
+        "operationId": "puestos_trabajadores_asignar",
+        "tags": [
+          "Comerciantes y puestos"
+        ],
+        "summary": "Asignar un trabajador a un puesto",
+        "description": "Idempotente. El usuario debe estar ACTIVO y tener el rol TRABAJADOR_PUESTO; el rol por sí solo no concede acceso a ningún puesto.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asignación vigente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsignacionTrabajador"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El usuario no es un trabajador activo. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorNest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El puesto o el usuario no existen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del puesto.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "usuarioId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del usuario trabajador.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "puestos_trabajadores_retirar",
+        "tags": [
+          "Comerciantes y puestos"
+        ],
+        "summary": "Retirar un trabajador de un puesto",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asignaciones restantes del puesto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AsignacionTrabajador"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos de entrada inválidos. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorNest"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La asignación no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del puesto.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "usuarioId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del usuario trabajador.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/api/v1/categorias": {
@@ -2985,7 +3330,7 @@
             }
           },
           "400": {
-            "description": "Archivo ausente, vacío, demasiado grande o de un tipo no admitido. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
+            "description": "Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia no declarada. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3065,14 +3410,16 @@
           }
         ],
         "requestBody": {
-          "description": "Archivo y texto alternativo.",
+          "description": "Archivo, texto alternativo y declaración de procedencia (spec 007, CA-UI-13). El servidor registra quién la declaró, la huella SHA-256 y el tamaño.",
           "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "required": [
-                  "archivo"
+                  "archivo",
+                  "procedencia",
+                  "confirmacion"
                 ],
                 "properties": {
                   "archivo": {
@@ -3083,6 +3430,26 @@
                   "textoAlternativo": {
                     "type": "string",
                     "description": "Opcional."
+                  },
+                  "procedencia": {
+                    "type": "string",
+                    "enum": [
+                      "PROPIA",
+                      "AUTORIZADA"
+                    ],
+                    "description": "Foto propia o con autorización del titular."
+                  },
+                  "detalleProcedencia": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Quién autorizó y en qué condiciones (obligatorio si es AUTORIZADA)."
+                  },
+                  "confirmacion": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ],
+                    "description": "Confirmación expresa de que tiene derecho a publicarla."
                   }
                 }
               }
@@ -4182,6 +4549,596 @@
           }
         ]
       }
+    },
+    "/api/v1/pedidos": {
+      "post": {
+        "operationId": "pedidos_crear",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Confirmar el carrito como pedido",
+        "description": "Convierte el carrito en un pedido con un subpedido por puesto, congela precio y unidad, vacía el carrito y reserva el stock de cada puesto, todo en una transacción. Los precios salen siempre de la base. Idempotente por clave: repetir la clave devuelve el mismo pedido con 200 y sin reservar otra vez. No registra ningún pago: se paga en cada puesto al recoger.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pedido registrado (200 si la clave ya se había usado).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Clave o total esperado mal formados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Carrito vacío, productos no vigentes, stock insuficiente o precios cambiados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reserva de pedidos sin configurar o base de datos saturada. También: el servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "description": "Clave de la operación y, opcionalmente, el total que vio el cliente (si difiere del actual: 409 y no se crea nada).",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "claveIdempotencia"
+                ],
+                "properties": {
+                  "claveIdempotencia": {
+                    "type": "string",
+                    "description": "1–100 caracteres A-Z, a-z, 0-9, «:», «_», «.» o «-»."
+                  },
+                  "totalEsperado": {
+                    "type": "string",
+                    "description": "Total mostrado al cliente, p. ej. «83.27»."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "pedidos_listar",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Mis pedidos",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pedidos del cliente, del más reciente al más antiguo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaPedidos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Número de página (entero ≥ 1; por defecto 1).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Elementos por página (entero ≥ 1).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pedidos/{id}": {
+      "get": {
+        "operationId": "pedidos_obtener",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Detalle de mi pedido",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pedido con su parte en cada puesto, importes e historial.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o es de otro cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del pedido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pedidos/{id}/cancelacion": {
+      "post": {
+        "operationId": "pedidos_cancelar",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Cancelar mi pedido",
+        "description": "Cancela la parte de cada puesto que aún no se prepara y libera su stock reservado; lo que ya está en preparación sigue su curso.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pedido actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pedido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o es de otro cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ningún puesto admite ya la cancelación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del pedido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/subpedidos": {
+      "get": {
+        "operationId": "subpedidos_listar",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Pedidos recibidos por mis puestos",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE (sus puestos); TRABAJADOR_PUESTO (puestos asignados); ADMINISTRADOR (lectura). La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Partes de pedido de los puestos del actor (nunca las de otros puestos).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaSubpedidos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Un estado o «ACTIVOS» (pendiente, en preparación o listo).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVOS",
+                "ESPERANDO_PAGO",
+                "PAGO_APROBADO",
+                "EN_PREPARACION",
+                "LISTO_PARA_RETIRO",
+                "ENTREGADO",
+                "EXPIRADO",
+                "CANCELADO"
+              ]
+            }
+          },
+          {
+            "name": "puestoId",
+            "in": "query",
+            "required": false,
+            "description": "Uno de los puestos que gestiona.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Número de página (entero ≥ 1; por defecto 1).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Elementos por página (entero ≥ 1).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/subpedidos/{id}/estado": {
+      "patch": {
+        "operationId": "subpedidos_estado",
+        "tags": [
+          "Pedidos"
+        ],
+        "summary": "Avanzar el pedido del puesto",
+        "description": "EN_PREPARACION → LISTO_PARA_RETIRO → ENTREGADO (entregado y cobrado en el puesto: confirma la venta del stock reservado). CANCELADO libera la reserva. PAGO_APROBADO y EXPIRADO no se fijan a mano.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular (incluida la cancelación); TRABAJADOR_PUESTO asignado (preparar, listo, entregar). La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Parte del pedido actualizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubpedidoRecibido"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Estado inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transición no permitida o reserva vencida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador de la parte del pedido (subpedido).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Nuevo estado.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "estado"
+                ],
+                "properties": {
+                  "estado": {
+                    "type": "string",
+                    "enum": [
+                      "EN_PREPARACION",
+                      "LISTO_PARA_RETIRO",
+                      "ENTREGADO",
+                      "CANCELADO"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4380,6 +5337,35 @@
           }
         }
       },
+      "AsignacionTrabajador": {
+        "type": "object",
+        "description": "Usuario TRABAJADOR_PUESTO asignado a un puesto: consulta productos e inventario del puesto y registra movimientos de stock. No crea productos, ni cambia precios, fotografías o publicación.",
+        "required": [
+          "puestoId",
+          "usuarioId",
+          "asignadoPorId",
+          "creadoEn"
+        ],
+        "properties": {
+          "puestoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "usuarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asignadoPorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Administrador que hizo la asignación."
+          },
+          "creadoEn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PuestoPublico": {
         "type": "object",
         "description": "Vista pública de un puesto operativo (para filtrar el catálogo).",
@@ -4442,7 +5428,8 @@
           "id",
           "url",
           "textoAlternativo",
-          "orden"
+          "orden",
+          "procedencia"
         ],
         "properties": {
           "id": {
@@ -4462,6 +5449,15 @@
           "orden": {
             "type": "integer",
             "minimum": 0
+          },
+          "procedencia": {
+            "type": "string",
+            "enum": [
+              "PROPIA",
+              "AUTORIZADA"
+            ],
+            "description": "Declarada al subirla (spec 007, CA-UI-13); null en imágenes anteriores a este registro o ilustrativas de la demostración.",
+            "nullable": true
           }
         }
       },
@@ -4641,6 +5637,10 @@
                 }
               }
             }
+          },
+          "disponible": {
+            "type": "boolean",
+            "description": "Spec 004, E6-B: true si hay al menos una unidad disponible (stock físico − reservado > 0). Nunca se exponen cantidades. Opcional: falta si no se pudo consultar el inventario."
           }
         }
       },
@@ -4707,6 +5707,33 @@
             "minimum": 0
           },
           "totalPaginas": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Salud": {
+        "type": "object",
+        "description": "Estado del servicio (GET /api/v1/salud).",
+        "required": [
+          "estado",
+          "baseDatos",
+          "latenciaMs"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "baseDatos": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "latenciaMs": {
             "type": "integer",
             "minimum": 0
           }
@@ -5014,6 +6041,414 @@
         "type": "string",
         "example": "Hello World!",
         "description": "Texto de la plantilla de NestJS; no forma parte del dominio."
+      },
+      "LineaPedido": {
+        "type": "object",
+        "description": "Precio y unidad acordados al confirmar: no cambian aunque luego cambie el producto.",
+        "required": [
+          "productoId",
+          "nombre",
+          "unidadVenta",
+          "presentacion",
+          "cantidad",
+          "precioUnitario",
+          "subtotal"
+        ],
+        "properties": {
+          "productoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "unidadVenta": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "GRAMO",
+              "LITRO",
+              "DOCENA",
+              "MANOJO",
+              "PAQUETE"
+            ]
+          },
+          "presentacion": {
+            "type": "string",
+            "nullable": true
+          },
+          "cantidad": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "precioUnitario": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          }
+        }
+      },
+      "EntradaHistorialSubpedido": {
+        "type": "object",
+        "required": [
+          "estadoAnterior",
+          "estadoNuevo",
+          "origen",
+          "creadoEn"
+        ],
+        "properties": {
+          "estadoAnterior": {
+            "type": "string",
+            "enum": [
+              "ESPERANDO_PAGO",
+              "PAGO_APROBADO",
+              "EN_PREPARACION",
+              "LISTO_PARA_RETIRO",
+              "ENTREGADO",
+              "EXPIRADO",
+              "CANCELADO"
+            ],
+            "nullable": true
+          },
+          "estadoNuevo": {
+            "type": "string",
+            "enum": [
+              "ESPERANDO_PAGO",
+              "PAGO_APROBADO",
+              "EN_PREPARACION",
+              "LISTO_PARA_RETIRO",
+              "ENTREGADO",
+              "EXPIRADO",
+              "CANCELADO"
+            ]
+          },
+          "origen": {
+            "type": "string",
+            "example": "PUESTO"
+          },
+          "creadoEn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Subpedido": {
+        "type": "object",
+        "description": "Parte del pedido de un puesto. `pago` = COBRADO_EN_PUESTO solo cuando el puesto registró la entrega.",
+        "required": [
+          "id",
+          "puesto",
+          "estado",
+          "pago",
+          "subtotal",
+          "lineas",
+          "historial"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "puesto": {
+            "type": "object",
+            "required": [
+              "id",
+              "codigo",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigo": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ESPERANDO_PAGO",
+              "PAGO_APROBADO",
+              "EN_PREPARACION",
+              "LISTO_PARA_RETIRO",
+              "ENTREGADO",
+              "EXPIRADO",
+              "CANCELADO"
+            ]
+          },
+          "pago": {
+            "type": "string",
+            "enum": [
+              "PENDIENTE_EN_PUESTO",
+              "COBRADO_EN_PUESTO",
+              "SIN_COBRO"
+            ]
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaPedido"
+            }
+          },
+          "historial": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaHistorialSubpedido"
+            }
+          }
+        }
+      },
+      "Pedido": {
+        "type": "object",
+        "description": "Pedido confirmado: registra la compra a recoger en cada puesto; el pago es presencial y queda pendiente hasta la entrega.",
+        "required": [
+          "id",
+          "codigo",
+          "creadoEn",
+          "recogerAntesDe",
+          "estadoGeneral",
+          "modalidad",
+          "metodoPago",
+          "total",
+          "subpedidos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigo": {
+            "type": "string",
+            "pattern": "^PED-[0-9A-HJKMNP-TV-Z]{8}$",
+            "example": "PED-7K3M9QX2"
+          },
+          "creadoEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recogerAntesDe": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fin de la reserva del stock: después el pedido expira."
+          },
+          "estadoGeneral": {
+            "type": "string",
+            "enum": [
+              "ESPERANDO_PAGO",
+              "PAGO_APROBADO",
+              "EN_PREPARACION",
+              "LISTO_PARA_RETIRO",
+              "ENTREGADO",
+              "EXPIRADO",
+              "CANCELADO",
+              "MIXTO"
+            ]
+          },
+          "modalidad": {
+            "type": "string",
+            "enum": [
+              "RECOJO_EN_PUESTO"
+            ]
+          },
+          "metodoPago": {
+            "type": "string",
+            "enum": [
+              "PRESENCIAL_AL_RECOGER"
+            ]
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "subpedidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subpedido"
+            }
+          }
+        }
+      },
+      "ResumenPedido": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "creadoEn",
+          "estadoGeneral",
+          "total",
+          "puestos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "creadoEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estadoGeneral": {
+            "type": "string",
+            "enum": [
+              "ESPERANDO_PAGO",
+              "PAGO_APROBADO",
+              "EN_PREPARACION",
+              "LISTO_PARA_RETIRO",
+              "ENTREGADO",
+              "EXPIRADO",
+              "CANCELADO",
+              "MIXTO"
+            ]
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "puestos": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SubpedidoRecibido": {
+        "type": "object",
+        "description": "Lo que ve el puesto: solo su parte, identificada por el código del pedido (sin datos personales del cliente).",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Subpedido"
+          }
+        ],
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "required": [
+              "id",
+              "codigo",
+              "creadoEn",
+              "recogerAntesDe",
+              "modalidad",
+              "metodoPago"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "codigo": {
+                "type": "string"
+              },
+              "creadoEn": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "recogerAntesDe": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "modalidad": {
+                "type": "string"
+              },
+              "metodoPago": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "PaginaPedidos": {
+        "type": "object",
+        "required": [
+          "datos",
+          "pagina",
+          "limite",
+          "total",
+          "totalPaginas"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResumenPedido"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPaginas": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PaginaSubpedidos": {
+        "type": "object",
+        "required": [
+          "datos",
+          "pagina",
+          "limite",
+          "total",
+          "totalPaginas"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubpedidoRecibido"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPaginas": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     }
   }

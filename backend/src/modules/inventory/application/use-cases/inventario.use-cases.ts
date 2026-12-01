@@ -17,18 +17,25 @@ const TIPOS_MANUALES: readonly TipoMovimientoManual[] = ['INGRESO', 'DEVOLUCION'
 const CLAVE = /^[A-Za-z0-9:_.-]{1,100}$/;
 const MAX_ITEMS = 50;
 
-type Propiedad = { productoId: string; puestoId: string; usuarioIdTitular: string };
+type Propiedad = { productoId: string; puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] };
 
-/** Carga el producto y exige acceso: el titular (lectura y escritura) o, solo lectura, el administrador (R7). */
+/**
+ * Carga el producto y exige acceso: el titular (lectura y escritura), el trabajador ASIGNADO al puesto (lectura y
+ * movimientos de stock) o, solo lectura, el administrador (R7).
+ */
 async function cargarConAcceso(productoId: unknown, actor: Actor, propiedad: PropiedadProductoPort, escritura: boolean): Promise<Propiedad> {
-  if (actor.rol !== Rol.COMERCIANTE && !(esAdministrador(actor) && !escritura)) {
-    throw new ErrorProhibido(escritura ? 'Solo el comerciante titular puede modificar el inventario.' : 'No tiene permiso para consultar el inventario.');
+  const operador = actor.rol === Rol.COMERCIANTE || actor.rol === Rol.TRABAJADOR_PUESTO;
+  if (!operador && !(esAdministrador(actor) && !escritura)) {
+    throw new ErrorProhibido(escritura ? 'Solo el comerciante titular o un trabajador asignado puede modificar el inventario.' : 'No tiene permiso para consultar el inventario.');
   }
   if (!esUuid(productoId)) throw new ProductoNoEncontradoError();
   const p = await propiedad.productoConTitular(productoId);
   if (!p) throw new ProductoNoEncontradoError();
   if (actor.rol === Rol.COMERCIANTE && p.usuarioIdTitular !== actor.id) {
     throw new ErrorProhibido('El producto pertenece a otro comerciante.');
+  }
+  if (actor.rol === Rol.TRABAJADOR_PUESTO && !(p.usuarioIdsTrabajadores ?? []).includes(actor.id)) {
+    throw new ErrorProhibido('El producto pertenece a un puesto que no tiene asignado.');
   }
   return p;
 }
@@ -79,6 +86,10 @@ export class ListarInventario {
       puestoIds = await this.propiedad.idsPuestoDeTitular(actor.id);
       if (f.puestoId && !puestoIds.includes(f.puestoId)) throw new ErrorProhibido('No puede consultar el inventario de otro comerciante.');
       if (puestoIds.length === 0) return { datos: [], pagina, limite, total: 0, totalPaginas: 0 };
+    } else if (actor.rol === Rol.TRABAJADOR_PUESTO) {
+      puestoIds = await this.propiedad.idsPuestoDeTrabajador(actor.id);
+      if (f.puestoId && !puestoIds.includes(f.puestoId)) throw new ErrorProhibido('No puede consultar el inventario de un puesto no asignado.');
+      if (puestoIds.length === 0) return { datos: [], pagina, limite, total: 0, totalPaginas: 0 };
     } else {
       throw new ErrorProhibido('No tiene permiso para consultar el inventario.');
     }
@@ -108,6 +119,25 @@ export class ConsultarDisponibilidad {
   async ejecutar(productoId: string): Promise<number> {
     if (!esUuid(productoId)) throw new ErrorDeValidacion('El producto no es válido.');
     return (await this.inventario.obtener(productoId))?.stockDisponible ?? 0;
+  }
+}
+
+const MAX_CONSULTA_DISPONIBILIDAD = 100;
+
+/**
+ * Unidades disponibles de varios productos (spec 004, E6-B; solo lectura). Devuelve `stockDisponible` (físico − reservado,
+ * calculado por el dominio de stock); un producto sin existencias registradas vale 0. Las consultas se emiten a la vez y
+ * el adaptador de Prisma las agrupa. No toca reservas ni bloqueos.
+ */
+export class ConsultarDisponibilidades {
+  constructor(private readonly inventario: InventarioRepository) {}
+
+  async ejecutar(productoIds: readonly string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(productoIds)];
+    if (ids.length > MAX_CONSULTA_DISPONIBILIDAD) throw new ErrorDeValidacion(`No se pueden consultar más de ${MAX_CONSULTA_DISPONIBILIDAD} productos a la vez.`);
+    if (!ids.every(esUuid)) throw new ErrorDeValidacion('El producto no es válido.');
+    const existencias = await Promise.all(ids.map((id) => this.inventario.obtener(id)));
+    return new Map(ids.map((id, i) => [id, existencias[i]?.stockDisponible ?? 0]));
   }
 }
 

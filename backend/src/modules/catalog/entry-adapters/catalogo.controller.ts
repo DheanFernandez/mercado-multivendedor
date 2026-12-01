@@ -1,8 +1,8 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { ALMACEN_ARCHIVOS, type AlmacenArchivos } from '../../../shared/application/ports/almacen-archivos.port.js';
 import { Public } from '../../../shared/http/actor.js';
-import { ConsultarCatalogo, ObtenerDetalleCatalogo } from '../application/use-cases/catalogo.use-cases.js';
-import type { ProductoCatalogo } from '../application/ports/catalogo.repository.js';
+import { AgregarDisponibilidad, ConsultarCatalogo, ObtenerDetalleCatalogo } from '../application/use-cases/catalogo.use-cases.js';
+import type { ProductoCatalogoPublico } from '../application/ports/catalogo.repository.js';
 
 const entero = (v?: string) => (v === undefined ? undefined : Number(v));
 
@@ -14,9 +14,10 @@ export class CatalogoController {
     @Inject(ConsultarCatalogo) private readonly consultar: ConsultarCatalogo,
     @Inject(ObtenerDetalleCatalogo) private readonly detalle: ObtenerDetalleCatalogo,
     @Inject(ALMACEN_ARCHIVOS) private readonly almacen: AlmacenArchivos,
+    @Inject(AgregarDisponibilidad) private readonly disponibilidad: AgregarDisponibilidad,
   ) {}
 
-  private vista = (p: ProductoCatalogo) => ({
+  private vista = (p: ProductoCatalogoPublico) => ({
     ...p,
     imagenes: p.imagenes.map((i) => ({ url: this.almacen.urlPublica(i.ruta), textoAlternativo: i.textoAlternativo, orden: i.orden })),
   });
@@ -33,11 +34,12 @@ export class CatalogoController {
     @Query('limite') limite?: string,
   ) {
     const r = await this.consultar.ejecutar({ q, categoriaId, puestoId, precioMin, precioMax, orden, pagina: entero(pagina), limite: entero(limite) });
-    return { ...r, datos: r.datos.map(this.vista) };
+    return { ...r, datos: (await this.disponibilidad.ejecutar(r.datos)).map(this.vista) };
   }
 
   @Get(':id')
   async obtener(@Param('id') id: string) {
-    return this.vista(await this.detalle.ejecutar(id));
+    const [producto] = await this.disponibilidad.ejecutar([await this.detalle.ejecutar(id)]);
+    return this.vista(producto!);
   }
 }

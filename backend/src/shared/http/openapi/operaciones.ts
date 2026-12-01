@@ -2,12 +2,12 @@ import type { ReferenceObject, SchemaObject } from '@nestjs/swagger';
 import { ref } from './esquemas.js';
 
 /**
- * Catálogo declarativo de las 42 rutas funcionales (spec 005). Solo datos: ninguna lógica ni importación de módulos.
+ * Catálogo declarativo de las 52 rutas funcionales (spec 005; + salud del MVP y trabajadores de puesto, 2026-11-29). Solo datos: ninguna lógica ni importación de módulos.
  * Los roles son los observados en la matriz AC04 del 2026-11-16; la autorización real vive en los casos de uso.
  * Un cambio de ruta, de parámetros o de `@Public()` sin actualizar este archivo rompe `test/openapi.e2e-spec.ts`.
  */
 type Esquema = SchemaObject | ReferenceObject;
-export type Metodo = 'get' | 'post' | 'patch' | 'delete';
+export type Metodo = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 export interface Operacion {
   /** Identificador estable de la operación (`operationId`). */
@@ -60,6 +60,13 @@ export const OPERACIONES: readonly Operacion[] = [
     id: 'sistema_raiz', metodo: 'get', ruta: '/', etiqueta: 'Sistema', resumen: 'Saludo de la plantilla de NestJS', publica: true,
     descripcion: 'Ruta raíz heredada de la plantilla del framework. No forma parte del dominio; se documenta porque existe.',
     exito: { codigo: 200, descripcion: 'Texto plano.', esquema: ref('Saludo') },
+  },
+
+  {
+    id: 'sistema_salud', metodo: 'get', ruta: '/api/v1/salud', etiqueta: 'Sistema', resumen: 'Salud de la API y de la base de datos', publica: true,
+    descripcion: 'Para el health check del alojamiento y la supervisión: 200 si la base responde en menos de 3 s y su sesión está en UTC (requisito del adaptador de Prisma para las fechas); 503 si no. Sin datos sensibles.',
+    exito: { codigo: 200, descripcion: 'Servicio y base de datos operativos.', esquema: ref('Salud') },
+    e503: 'La base de datos no responde o su zona horaria no es UTC.',
   },
 
   // ── Autenticación ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -149,7 +156,7 @@ export const OPERACIONES: readonly Operacion[] = [
     exito: { codigo: 201, descripcion: 'Puesto registrado.', esquema: ref('Puesto') }, e400: 'Datos inválidos.', e404: 'El comerciante no existe.', e409: 'El código ya existe o el comerciante está inactivo.',
   },
   {
-    id: 'puestos_listar', metodo: 'get', ruta: '/api/v1/puestos', etiqueta: 'Comerciantes y puestos', resumen: 'Listar puestos', roles: `${ADMIN}; ${COM}`,
+    id: 'puestos_listar', metodo: 'get', ruta: '/api/v1/puestos', etiqueta: 'Comerciantes y puestos', resumen: 'Listar puestos', roles: `${ADMIN}; ${COM}; TRABAJADOR_PUESTO (puestos asignados)`,
     descripcion: 'Un comerciante ve solo los de su propio comercio.',
     consulta: { comercianteId: 'Filtra por comerciante (UUID).', ...DESPL },
     exito: { codigo: 200, descripcion: 'Puestos.', esquema: arr(ref('Puesto')) }, e400: 'Filtro o paginación inválidos.',
@@ -161,7 +168,7 @@ export const OPERACIONES: readonly Operacion[] = [
     exito: { codigo: 200, descripcion: 'Puestos operativos.', esquema: arr(ref('PuestoPublico')) }, e400: 'Paginación inválida.',
   },
   {
-    id: 'puestos_obtener', metodo: 'get', ruta: '/api/v1/puestos/:id', etiqueta: 'Comerciantes y puestos', resumen: 'Consultar un puesto', roles: `${ADMIN}; ${COM} titular`, pipeUuid: true,
+    id: 'puestos_obtener', metodo: 'get', ruta: '/api/v1/puestos/:id', etiqueta: 'Comerciantes y puestos', resumen: 'Consultar un puesto', roles: `${ADMIN}; ${COM} titular; TRABAJADOR_PUESTO asignado`, pipeUuid: true,
     params: { id: 'Identificador del puesto.' }, exito: { codigo: 200, descripcion: 'Puesto.', esquema: ref('Puesto') }, e404: 'El puesto no existe.',
   },
   {
@@ -175,6 +182,22 @@ export const OPERACIONES: readonly Operacion[] = [
     params: { id: 'Identificador del puesto.' },
     cuerpo: { descripcion: 'Nuevo estado (`true` = ACTIVO, `false` = INACTIVO).', esquema: objeto({ activo: { type: 'boolean' } }, ['activo']) },
     exito: { codigo: 200, descripcion: 'Puesto actualizado.', esquema: ref('Puesto') }, e400: 'Datos inválidos.', e404: 'El puesto no existe.',
+  },
+  {
+    id: 'puestos_trabajadores_listar', metodo: 'get', ruta: '/api/v1/puestos/:id/trabajadores', etiqueta: 'Comerciantes y puestos', resumen: 'Listar los trabajadores asignados a un puesto', roles: `${ADMIN}; ${COM} titular`, pipeUuid: true,
+    params: { id: 'Identificador del puesto.' },
+    exito: { codigo: 200, descripcion: 'Asignaciones del puesto.', esquema: arr(ref('AsignacionTrabajador')) }, e404: 'El puesto no existe.',
+  },
+  {
+    id: 'puestos_trabajadores_asignar', metodo: 'put', ruta: '/api/v1/puestos/:id/trabajadores/:usuarioId', etiqueta: 'Comerciantes y puestos', resumen: 'Asignar un trabajador a un puesto', roles: ADMIN, pipeUuid: true,
+    descripcion: 'Idempotente. El usuario debe estar ACTIVO y tener el rol TRABAJADOR_PUESTO; el rol por sí solo no concede acceso a ningún puesto.',
+    params: { id: 'Identificador del puesto.', usuarioId: 'Identificador del usuario trabajador.' },
+    exito: { codigo: 200, descripcion: 'Asignación vigente.', esquema: ref('AsignacionTrabajador') }, e400: 'El usuario no es un trabajador activo.', e404: 'El puesto o el usuario no existen.',
+  },
+  {
+    id: 'puestos_trabajadores_retirar', metodo: 'delete', ruta: '/api/v1/puestos/:id/trabajadores/:usuarioId', etiqueta: 'Comerciantes y puestos', resumen: 'Retirar un trabajador de un puesto', roles: ADMIN, pipeUuid: true,
+    params: { id: 'Identificador del puesto.', usuarioId: 'Identificador del usuario trabajador.' },
+    exito: { codigo: 200, descripcion: 'Asignaciones restantes del puesto.', esquema: arr(ref('AsignacionTrabajador')) }, e404: 'La asignación no existe.',
   },
 
   // ── Categorías ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -254,11 +277,20 @@ export const OPERACIONES: readonly Operacion[] = [
     descripcion: 'Una imagen por solicitud (máximo 5 por producto). Formatos JPEG, PNG o WebP, de hasta 2 MiB; el contenido se comprueba por su firma. Se guarda en el almacenamiento de imágenes.',
     params: { id: 'Identificador del producto.' },
     cuerpo: {
-      descripcion: 'Archivo y texto alternativo.', multipart: true,
-      esquema: objeto({ archivo: { type: 'string', format: 'binary', description: 'Imagen JPEG, PNG o WebP (máx. 2 MiB).' }, textoAlternativo: { type: 'string', description: 'Opcional.' } }, ['archivo']),
+      descripcion: 'Archivo, texto alternativo y declaración de procedencia (spec 007, CA-UI-13). El servidor registra quién la declaró, la huella SHA-256 y el tamaño.', multipart: true,
+      esquema: objeto(
+        {
+          archivo: { type: 'string', format: 'binary', description: 'Imagen JPEG, PNG o WebP (máx. 2 MiB).' },
+          textoAlternativo: { type: 'string', description: 'Opcional.' },
+          procedencia: { type: 'string', enum: ['PROPIA', 'AUTORIZADA'], description: 'Foto propia o con autorización del titular.' },
+          detalleProcedencia: { type: 'string', maxLength: 300, description: 'Quién autorizó y en qué condiciones (obligatorio si es AUTORIZADA).' },
+          confirmacion: { type: 'string', enum: ['true'], description: 'Confirmación expresa de que tiene derecho a publicarla.' },
+        },
+        ['archivo', 'procedencia', 'confirmacion'],
+      ),
     },
     exito: { codigo: 201, descripcion: 'Producto con la imagen añadida.', esquema: ref('Producto') },
-    e400: 'Archivo ausente, vacío, demasiado grande o de un tipo no admitido.', e404: 'El producto no existe.', e409: 'El producto ya tiene el máximo de imágenes.', e503: 'El almacenamiento de imágenes no está configurado o no responde.',
+    e400: 'Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia no declarada.', e404: 'El producto no existe.', e409: 'El producto ya tiene el máximo de imágenes.', e503: 'El almacenamiento de imágenes no está configurado o no responde.',
   },
   {
     id: 'productos_imagen_quitar', metodo: 'delete', ruta: '/api/v1/productos/:id/imagenes/:imagenId', etiqueta: 'Productos', resumen: 'Eliminar una imagen del producto', roles: `${COM} titular`, pipeUuid: true,
@@ -332,5 +364,48 @@ export const OPERACIONES: readonly Operacion[] = [
   {
     id: 'carrito_vaciar', metodo: 'delete', ruta: '/api/v1/carrito', etiqueta: 'Carrito', resumen: 'Vaciar el carrito', roles: 'CLIENTE',
     exito: { codigo: 200, descripcion: 'Carrito vacío.', esquema: ref('Carrito') },
+  },
+
+  // ── Pedidos (recojo en el puesto y pago presencial; sin cobros en línea) ─────────────────────────────────────────
+  {
+    id: 'pedidos_crear', metodo: 'post', ruta: '/api/v1/pedidos', etiqueta: 'Pedidos', resumen: 'Confirmar el carrito como pedido', roles: 'CLIENTE',
+    descripcion:
+      'Convierte el carrito en un pedido con un subpedido por puesto, congela precio y unidad, vacía el carrito y reserva el stock de cada puesto, todo en una transacción. Los precios salen siempre de la base. Idempotente por clave: repetir la clave devuelve el mismo pedido con 200 y sin reservar otra vez. No registra ningún pago: se paga en cada puesto al recoger.',
+    cuerpo: {
+      descripcion: 'Clave de la operación y, opcionalmente, el total que vio el cliente (si difiere del actual: 409 y no se crea nada).',
+      esquema: objeto({ claveIdempotencia: texto('1–100 caracteres A-Z, a-z, 0-9, «:», «_», «.» o «-».'), totalEsperado: texto('Total mostrado al cliente, p. ej. «83.27».') }, ['claveIdempotencia']),
+    },
+    exito: { codigo: 201, descripcion: 'Pedido registrado (200 si la clave ya se había usado).', esquema: ref('Pedido') },
+    e400: 'Clave o total esperado mal formados.', e409: 'Carrito vacío, productos no vigentes, stock insuficiente o precios cambiados.', e503: 'Reserva de pedidos sin configurar o base de datos saturada.',
+  },
+  {
+    id: 'pedidos_listar', metodo: 'get', ruta: '/api/v1/pedidos', etiqueta: 'Pedidos', resumen: 'Mis pedidos', roles: 'CLIENTE', consulta: PAG,
+    exito: { codigo: 200, descripcion: 'Pedidos del cliente, del más reciente al más antiguo.', esquema: ref('PaginaPedidos') }, e400: 'Paginación inválida.',
+  },
+  {
+    id: 'pedidos_obtener', metodo: 'get', ruta: '/api/v1/pedidos/:id', etiqueta: 'Pedidos', resumen: 'Detalle de mi pedido', roles: 'CLIENTE',
+    params: { id: 'Identificador del pedido.' },
+    exito: { codigo: 200, descripcion: 'Pedido con su parte en cada puesto, importes e historial.', esquema: ref('Pedido') }, e404: 'No existe o es de otro cliente.',
+  },
+  {
+    id: 'pedidos_cancelar', metodo: 'post', ruta: '/api/v1/pedidos/:id/cancelacion', etiqueta: 'Pedidos', resumen: 'Cancelar mi pedido', roles: 'CLIENTE',
+    descripcion: 'Cancela la parte de cada puesto que aún no se prepara y libera su stock reservado; lo que ya está en preparación sigue su curso.',
+    params: { id: 'Identificador del pedido.' },
+    exito: { codigo: 201, descripcion: 'Pedido actualizado.', esquema: ref('Pedido') }, e404: 'No existe o es de otro cliente.', e409: 'Ningún puesto admite ya la cancelación.',
+  },
+  {
+    id: 'subpedidos_listar', metodo: 'get', ruta: '/api/v1/subpedidos', etiqueta: 'Pedidos', resumen: 'Pedidos recibidos por mis puestos',
+    roles: `${COM} (sus puestos); TRABAJADOR_PUESTO (puestos asignados); ${ADMIN} (lectura)`,
+    consulta: { estado: { descripcion: 'Un estado o «ACTIVOS» (pendiente, en preparación o listo).', enum: ['ACTIVOS', 'ESPERANDO_PAGO', 'PAGO_APROBADO', 'EN_PREPARACION', 'LISTO_PARA_RETIRO', 'ENTREGADO', 'EXPIRADO', 'CANCELADO'] }, puestoId: 'Uno de los puestos que gestiona.', ...PAG },
+    exito: { codigo: 200, descripcion: 'Partes de pedido de los puestos del actor (nunca las de otros puestos).', esquema: ref('PaginaSubpedidos') }, e400: 'Filtros inválidos.',
+  },
+  {
+    id: 'subpedidos_estado', metodo: 'patch', ruta: '/api/v1/subpedidos/:id/estado', etiqueta: 'Pedidos', resumen: 'Avanzar el pedido del puesto',
+    roles: `${COM} titular (incluida la cancelación); TRABAJADOR_PUESTO asignado (preparar, listo, entregar)`,
+    descripcion: 'EN_PREPARACION → LISTO_PARA_RETIRO → ENTREGADO (entregado y cobrado en el puesto: confirma la venta del stock reservado). CANCELADO libera la reserva. PAGO_APROBADO y EXPIRADO no se fijan a mano.',
+    params: { id: 'Identificador de la parte del pedido (subpedido).' },
+    cuerpo: { descripcion: 'Nuevo estado.', esquema: objeto({ estado: { type: 'string', enum: ['EN_PREPARACION', 'LISTO_PARA_RETIRO', 'ENTREGADO', 'CANCELADO'] } }, ['estado']) },
+    exito: { codigo: 200, descripcion: 'Parte del pedido actualizada.', esquema: ref('SubpedidoRecibido') },
+    e400: 'Estado inválido.', e404: 'No existe.', e409: 'Transición no permitida o reserva vencida.',
   },
 ];

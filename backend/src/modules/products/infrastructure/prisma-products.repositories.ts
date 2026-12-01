@@ -25,7 +25,16 @@ const productoADominio = (f: ProductoFila & { imagenes: ImagenFila[] }) =>
     unidadVenta: f.unidadVenta,
     presentacion: f.presentacion,
     estado: f.estado,
-    imagenes: [...f.imagenes].sort((a, b) => a.orden - b.orden).map((i) => ({ id: i.id, ruta: i.ruta, textoAlternativo: i.textoAlternativo, orden: i.orden })),
+    imagenes: [...f.imagenes].sort((a, b) => a.orden - b.orden).map((i) => ({
+      id: i.id,
+      ruta: i.ruta,
+      textoAlternativo: i.textoAlternativo,
+      orden: i.orden,
+      procedencia:
+        i.procedencia && i.declaradaPorId && i.sha256 && i.bytes !== null
+          ? { tipo: i.procedencia, detalle: i.detalleProcedencia, declaradaPorId: i.declaradaPorId, sha256: i.sha256, bytes: i.bytes }
+          : null,
+    })),
     creadoEn: f.creadoEn,
   });
 
@@ -80,7 +89,19 @@ export class PrismaProductoRepository implements ProductoRepository {
         for (const i of imagenes) {
           await tx.productoImagen.upsert({
             where: { id: i.id },
-            create: { id: i.id, productoId: p.id, ruta: i.ruta, textoAlternativo: i.textoAlternativo, orden: i.orden },
+            create: {
+              id: i.id,
+              productoId: p.id,
+              ruta: i.ruta,
+              textoAlternativo: i.textoAlternativo,
+              orden: i.orden,
+              // La procedencia se registra al crear la imagen y no se modifica después.
+              procedencia: i.procedencia?.tipo ?? null,
+              detalleProcedencia: i.procedencia?.detalle ?? null,
+              declaradaPorId: i.procedencia?.declaradaPorId ?? null,
+              sha256: i.procedencia?.sha256 ?? null,
+              bytes: i.procedencia?.bytes ?? null,
+            },
             update: { textoAlternativo: i.textoAlternativo, orden: i.orden },
           });
         }

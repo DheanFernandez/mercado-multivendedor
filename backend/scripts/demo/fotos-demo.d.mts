@@ -8,3 +8,7 @@ export function evaluarFoto(
   carpeta: string,
   archivo: string,
 ): { estado: 'valida' | 'falta' | 'no-es-archivo' | 'demasiado-grande' | 'no-webp'; bytes?: number; detalle?: string };
+export const LICENCIA_ADMITIDA: RegExp;
+export const ARCHIVO_PROCEDENCIA: string;
+export function leerProcedencia(carpeta: string): Array<Record<string, unknown>>;
+export function motivoSinProcedencia(procedencia: Array<Record<string, unknown>>, archivo: string, contenido: Buffer): string | null;

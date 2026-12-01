@@ -110,7 +110,8 @@ export class InventarioEnMemoria implements InventarioRepository {
 
 export class PropiedadEnMemoria implements PropiedadProductoPort {
   /** productoId → puesto y titular */
-  readonly productos = new Map<string, { puestoId: string; usuarioIdTitular: string }>();
+  readonly productos = new Map<string, { puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] }>();
   async productoConTitular(productoId: string) { const p = this.productos.get(productoId); return p ? { productoId, ...p } : null; }
   async idsPuestoDeTitular(usuarioId: string) { return [...new Set([...this.productos.values()].filter((p) => p.usuarioIdTitular === usuarioId).map((p) => p.puestoId))]; }
+  async idsPuestoDeTrabajador(usuarioId: string) { return [...new Set([...this.productos.values()].filter((p) => (p.usuarioIdsTrabajadores ?? []).includes(usuarioId)).map((p) => p.puestoId))]; }
 }

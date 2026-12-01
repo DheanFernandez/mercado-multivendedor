@@ -14,6 +14,7 @@ const nulable = (s: SchemaObject): SchemaObject => ({ ...s, nullable: true });
 const ROLES = ['CLIENTE', 'COMERCIANTE', 'TRABAJADOR_PUESTO', 'ADMINISTRADOR'];
 const UNIDADES = ['UNIDAD', 'KILOGRAMO', 'GRAMO', 'LITRO', 'DOCENA', 'MANOJO', 'PAQUETE'];
 const ESTADOS_PRODUCTO = ['BORRADOR', 'PUBLICADO', 'DESACTIVADO'];
+const ESTADOS_SUBPEDIDO = ['ESPERANDO_PAGO', 'PAGO_APROBADO', 'EN_PREPARACION', 'LISTO_PARA_RETIRO', 'ENTREGADO', 'EXPIRADO', 'CANCELADO'];
 
 /** Envoltorio de las listas paginadas por página (`pagina`/`limite`). */
 const paginado = (item: string): SchemaObject => ({
@@ -82,6 +83,12 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
       creadoEn: fecha,
     },
   },
+  AsignacionTrabajador: {
+    type: 'object',
+    description: 'Usuario TRABAJADOR_PUESTO asignado a un puesto: consulta productos e inventario del puesto y registra movimientos de stock. No crea productos, ni cambia precios, fotografías o publicación.',
+    required: ['puestoId', 'usuarioId', 'asignadoPorId', 'creadoEn'],
+    properties: { puestoId: uuid, usuarioId: uuid, asignadoPorId: { ...uuid, description: 'Administrador que hizo la asignación.' }, creadoEn: fecha },
+  },
   PuestoPublico: {
     type: 'object',
     description: 'Vista pública de un puesto operativo (para filtrar el catálogo).',
@@ -96,8 +103,14 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
 
   ImagenProducto: {
     type: 'object',
-    required: ['id', 'url', 'textoAlternativo', 'orden'],
-    properties: { id: uuid, url: nulable({ type: 'string', format: 'uri', description: 'URL pública, o null si el almacenamiento no está configurado.' }), textoAlternativo: nulable({ type: 'string' }), orden: { type: 'integer', minimum: 0 } },
+    required: ['id', 'url', 'textoAlternativo', 'orden', 'procedencia'],
+    properties: {
+      id: uuid,
+      url: nulable({ type: 'string', format: 'uri', description: 'URL pública, o null si el almacenamiento no está configurado.' }),
+      textoAlternativo: nulable({ type: 'string' }),
+      orden: { type: 'integer', minimum: 0 },
+      procedencia: nulable({ type: 'string', enum: ['PROPIA', 'AUTORIZADA'], description: 'Declarada al subirla (spec 007, CA-UI-13); null en imágenes anteriores a este registro o ilustrativas de la demostración.' }),
+    },
   },
   Producto: {
     type: 'object',
@@ -138,10 +151,22 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
           properties: { url: nulable({ type: 'string', format: 'uri' }), textoAlternativo: nulable({ type: 'string' }), orden: { type: 'integer' } },
         },
       },
+      disponible: {
+        type: 'boolean',
+        description:
+          'Spec 004, E6-B: true si hay al menos una unidad disponible (stock físico − reservado > 0). Nunca se exponen cantidades. Opcional: falta si no se pudo consultar el inventario.',
+      },
     },
   },
   PaginaProductos: paginado('Producto'),
   PaginaCatalogo: paginado('ProductoCatalogo'),
+
+  Salud: {
+    type: 'object',
+    description: 'Estado del servicio (GET /api/v1/salud).',
+    required: ['estado', 'baseDatos', 'latenciaMs'],
+    properties: { estado: { type: 'string', enum: ['ok'] }, baseDatos: { type: 'string', enum: ['ok'] }, latenciaMs: { type: 'integer', minimum: 0 } },
+  },
 
   Existencias: {
     type: 'object',
@@ -199,4 +224,73 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
   },
 
   Saludo: { type: 'string', example: 'Hello World!', description: 'Texto de la plantilla de NestJS; no forma parte del dominio.' },
+  // ── Pedidos (spec 003 + checkout mínimo de recojo con pago presencial, 2026-11-30) ──
+  LineaPedido: {
+    type: 'object',
+    description: 'Precio y unidad acordados al confirmar: no cambian aunque luego cambie el producto.',
+    required: ['productoId', 'nombre', 'unidadVenta', 'presentacion', 'cantidad', 'precioUnitario', 'subtotal'],
+    properties: {
+      productoId: uuid,
+      nombre: { type: 'string' },
+      unidadVenta: { type: 'string', enum: UNIDADES },
+      presentacion: nulable({ type: 'string' }),
+      cantidad: { type: 'integer', minimum: 1, maximum: 10000 },
+      precioUnitario: importe,
+      subtotal: importe,
+    },
+  },
+  EntradaHistorialSubpedido: {
+    type: 'object',
+    required: ['estadoAnterior', 'estadoNuevo', 'origen', 'creadoEn'],
+    properties: { estadoAnterior: nulable({ type: 'string', enum: ESTADOS_SUBPEDIDO }), estadoNuevo: { type: 'string', enum: ESTADOS_SUBPEDIDO }, origen: { type: 'string', example: 'PUESTO' }, creadoEn: fecha },
+  },
+  Subpedido: {
+    type: 'object',
+    description: 'Parte del pedido de un puesto. `pago` = COBRADO_EN_PUESTO solo cuando el puesto registró la entrega.',
+    required: ['id', 'puesto', 'estado', 'pago', 'subtotal', 'lineas', 'historial'],
+    properties: {
+      id: uuid,
+      puesto: { type: 'object', required: ['id', 'codigo', 'nombre'], properties: { id: uuid, codigo: { type: 'string' }, nombre: { type: 'string' } } },
+      estado: { type: 'string', enum: ESTADOS_SUBPEDIDO },
+      pago: { type: 'string', enum: ['PENDIENTE_EN_PUESTO', 'COBRADO_EN_PUESTO', 'SIN_COBRO'] },
+      subtotal: importe,
+      lineas: { type: 'array', items: ref('LineaPedido') },
+      historial: { type: 'array', items: ref('EntradaHistorialSubpedido') },
+    },
+  },
+  Pedido: {
+    type: 'object',
+    description: 'Pedido confirmado: registra la compra a recoger en cada puesto; el pago es presencial y queda pendiente hasta la entrega.',
+    required: ['id', 'codigo', 'creadoEn', 'recogerAntesDe', 'estadoGeneral', 'modalidad', 'metodoPago', 'total', 'subpedidos'],
+    properties: {
+      id: uuid,
+      codigo: { type: 'string', pattern: '^PED-[0-9A-HJKMNP-TV-Z]{8}$', example: 'PED-7K3M9QX2' },
+      creadoEn: fecha,
+      recogerAntesDe: { ...fecha, description: 'Fin de la reserva del stock: después el pedido expira.' },
+      estadoGeneral: { type: 'string', enum: [...ESTADOS_SUBPEDIDO, 'MIXTO'] },
+      modalidad: { type: 'string', enum: ['RECOJO_EN_PUESTO'] },
+      metodoPago: { type: 'string', enum: ['PRESENCIAL_AL_RECOGER'] },
+      total: importe,
+      subpedidos: { type: 'array', items: ref('Subpedido') },
+    },
+  },
+  ResumenPedido: {
+    type: 'object',
+    required: ['id', 'codigo', 'creadoEn', 'estadoGeneral', 'total', 'puestos'],
+    properties: { id: uuid, codigo: { type: 'string' }, creadoEn: fecha, estadoGeneral: { type: 'string', enum: [...ESTADOS_SUBPEDIDO, 'MIXTO'] }, total: importe, puestos: { type: 'integer', minimum: 1 } },
+  },
+  SubpedidoRecibido: {
+    type: 'object',
+    description: 'Lo que ve el puesto: solo su parte, identificada por el código del pedido (sin datos personales del cliente).',
+    allOf: [ref('Subpedido')],
+    properties: {
+      pedido: {
+        type: 'object',
+        required: ['id', 'codigo', 'creadoEn', 'recogerAntesDe', 'modalidad', 'metodoPago'],
+        properties: { id: uuid, codigo: { type: 'string' }, creadoEn: fecha, recogerAntesDe: fecha, modalidad: { type: 'string' }, metodoPago: { type: 'string' } },
+      },
+    },
+  },
+  PaginaPedidos: paginado('ResumenPedido'),
+  PaginaSubpedidos: paginado('SubpedidoRecibido'),
 };

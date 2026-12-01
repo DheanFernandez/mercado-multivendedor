@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Rol, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido, ErrorServicioNoDisponible } from '../../../../shared/domain/errors.js';
@@ -14,21 +15,24 @@ const cliente: Actor = { id: id(2), rol: Rol.CLIENTE };
 const ana: Actor = { id: id(10), rol: Rol.COMERCIANTE }; // titular del puesto A
 const beto: Actor = { id: id(11), rol: Rol.COMERCIANTE }; // titular del puesto B
 const sinPuestos: Actor = { id: id(12), rol: Rol.COMERCIANTE };
+const teo: Actor = { id: id(13), rol: Rol.TRABAJADOR_PUESTO }; // trabajador asignado al puesto A
 const PUESTO_A = id(100);
 const PUESTO_B = id(101);
 const PUESTO_C = id(102); // de Ana pero inactivo
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+/** Declaración de procedencia (spec 007, CA-UI-13) que exige toda subida válida. */
+const PROPIA = { procedencia: 'PROPIA', confirmacion: 'true' } as const;
 
 async function escenario() {
   const categorias = new CategoriasEnMemoria();
   const productos = new ProductosEnMemoria();
   const almacen = new AlmacenEnMemoria();
   const puestos = new PuestosFalsos({
-    [PUESTO_A]: { id: PUESTO_A, codigo: 'A-1', nombre: 'Verduras', operativo: true, usuarioIdTitular: ana.id },
-    [PUESTO_B]: { id: PUESTO_B, codigo: 'B-1', nombre: 'Frutas', operativo: true, usuarioIdTitular: beto.id },
-    [PUESTO_C]: { id: PUESTO_C, codigo: 'A-2', nombre: 'Cerrado', operativo: false, usuarioIdTitular: ana.id },
+    [PUESTO_A]: { id: PUESTO_A, codigo: 'A-1', nombre: 'Verduras', operativo: true, usuarioIdTitular: ana.id, usuarioIdsTrabajadores: [teo.id] },
+    [PUESTO_B]: { id: PUESTO_B, codigo: 'B-1', nombre: 'Frutas', operativo: true, usuarioIdTitular: beto.id, usuarioIdsTrabajadores: [] },
+    [PUESTO_C]: { id: PUESTO_C, codigo: 'A-2', nombre: 'Cerrado', operativo: false, usuarioIdTitular: ana.id, usuarioIdsTrabajadores: [] },
   });
   const cat = await new CrearCategoria(categorias).ejecutar({ nombre: 'Verduras' }, admin);
   const crear = new CrearProducto(productos, categorias, puestos);
@@ -222,7 +226,7 @@ describe('Imágenes', () => {
   it('sube una imagen válida, la guarda en el almacén y la asocia al producto', async () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
-    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', textoAlternativo: 'Papas' }, ana);
+    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', textoAlternativo: 'Papas', ...PROPIA }, ana);
     expect(r.imagenes).toHaveLength(1);
     expect(r.imagenes[0].ruta).toMatch(new RegExp(`^${p.id}/[0-9a-f-]{36}\\.png$`));
     expect(e.almacen.archivos.has(r.imagenes[0].ruta)).toBe(true);
@@ -244,8 +248,8 @@ describe('Imágenes', () => {
   it('máximo 5 imágenes y no sube el archivo si se excede', async () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
-    for (let i = 0; i < 5; i++) await e.subir.ejecutar(p.id, { contenido: JPG, tipoMime: 'image/jpeg' }, ana);
-    await expect(e.subir.ejecutar(p.id, { contenido: JPG, tipoMime: 'image/jpeg' }, ana)).rejects.toBeInstanceOf(LimiteImagenesError);
+    for (let i = 0; i < 5; i++) await e.subir.ejecutar(p.id, { contenido: JPG, tipoMime: 'image/jpeg', ...PROPIA }, ana);
+    await expect(e.subir.ejecutar(p.id, { contenido: JPG, tipoMime: 'image/jpeg', ...PROPIA }, ana)).rejects.toBeInstanceOf(LimiteImagenesError);
     expect(e.almacen.archivos.size).toBe(5);
   });
 
@@ -253,9 +257,9 @@ describe('Imágenes', () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
     for (const actor of [beto, cliente, admin]) {
-      await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, actor)).rejects.toBeInstanceOf(ErrorProhibido);
+      await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, actor)).rejects.toBeInstanceOf(ErrorProhibido);
     }
-    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, ana);
+    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana);
     await expect(e.quitar.ejecutar(p.id, r.imagenes[0].id, beto)).rejects.toBeInstanceOf(ErrorProhibido);
     await expect(e.quitar.ejecutar(p.id, id(404), ana)).rejects.toBeInstanceOf(ImagenNoEncontradaError);
     const ruta = r.imagenes[0].ruta;
@@ -267,12 +271,12 @@ describe('Imágenes', () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
     e.almacen.falla = true;
-    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, ana)).rejects.toThrow('almacenamiento caído');
+    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana)).rejects.toThrow('almacenamiento caído');
     expect(e.productos.datos.get(p.id)!.imagenes).toHaveLength(0);
     e.almacen.falla = false;
     const original = e.productos.guardar.bind(e.productos);
     e.productos.guardar = async () => { throw new Error('bd caída'); };
-    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, ana)).rejects.toThrow('bd caída');
+    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana)).rejects.toThrow('bd caída');
     expect(e.almacen.archivos.size).toBe(0);
     e.productos.guardar = original;
   });
@@ -281,6 +285,80 @@ describe('Imágenes', () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
     e.almacen.subir = async () => { throw new ErrorServicioNoDisponible('El almacenamiento de imágenes no está configurado.'); };
-    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, ana)).rejects.toBeInstanceOf(ErrorServicioNoDisponible);
+    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana)).rejects.toBeInstanceOf(ErrorServicioNoDisponible);
+  });
+});
+
+describe('Trabajador de puesto (permisos limitados)', () => {
+  it('consulta los productos de su puesto asignado, pero no los de otros puestos', async () => {
+    const e = await escenario();
+    const propio = await e.crear.ejecutar(e.datos(), ana);
+    const ajeno = await e.crear.ejecutar(e.datos({ puestoId: PUESTO_B }), beto);
+    expect((await e.listar.ejecutar(teo)).datos.map((p) => p.id)).toEqual([propio.id]);
+    expect((await e.obtener.ejecutar(propio.id, teo)).id).toBe(propio.id);
+    await expect(e.obtener.ejecutar(ajeno.id, teo)).rejects.toBeInstanceOf(ErrorProhibido);
+    await expect(e.listar.ejecutar(teo, { puestoId: PUESTO_B })).rejects.toBeInstanceOf(ErrorProhibido);
+  });
+
+  it('no crea, no cambia precios, no publica ni gestiona fotografías', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    await expect(e.crear.ejecutar(e.datos(), teo)).rejects.toBeInstanceOf(ErrorProhibido);
+    await expect(e.actualizar.ejecutar(p.id, { precio: '1.00' }, teo)).rejects.toBeInstanceOf(ErrorProhibido);
+    await expect(e.estado.ejecutar(p.id, 'PUBLICAR', teo)).rejects.toBeInstanceOf(ErrorProhibido);
+    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, teo)).rejects.toBeInstanceOf(ErrorProhibido);
+    expect(e.almacen.archivos.size).toBe(0);
+    expect((await e.obtener.ejecutar(p.id, ana)).precio).toEqual(p.precio);
+  });
+});
+
+describe('Procedencia de las fotografías (spec 007, CA-UI-13)', () => {
+  it('registra la procedencia declarada, quién la declaró, la huella SHA-256 y el tamaño', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', procedencia: 'AUTORIZADA', detalleProcedencia: '  Foto de la Asociación del mercado, autorizada por escrito ', confirmacion: 'true' }, ana);
+    expect(r.imagenes[0].procedencia).toEqual({
+      tipo: 'AUTORIZADA',
+      detalle: 'Foto de la Asociación del mercado, autorizada por escrito',
+      declaradaPorId: ana.id,
+      sha256: createHash('sha256').update(PNG).digest('hex'),
+      bytes: PNG.length,
+    });
+  });
+
+  it('sin confirmación, sin procedencia válida o AUTORIZADA sin detalle: 400 y no se sube nada', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    const base = { contenido: PNG, tipoMime: 'image/png' };
+    for (const extra of [
+      { procedencia: 'PROPIA' },
+      { procedencia: 'PROPIA', confirmacion: 'false' },
+      { confirmacion: 'true' },
+      { procedencia: 'ILUSTRATIVA', confirmacion: 'true' },
+      { procedencia: 'AUTORIZADA', confirmacion: 'true' },
+      { procedencia: 'AUTORIZADA', detalleProcedencia: ' x ', confirmacion: 'true' },
+      { procedencia: 'PROPIA', detalleProcedencia: 'x'.repeat(301), confirmacion: 'true' },
+    ]) {
+      await expect(e.subir.ejecutar(p.id, { ...base, ...extra }, ana)).rejects.toBeInstanceOf(ErrorDeValidacion);
+    }
+    expect(e.almacen.archivos.size).toBe(0);
+    expect((await e.obtener.ejecutar(p.id, ana)).imagenes).toHaveLength(0);
+  });
+
+  it('autoriza antes de validar la declaración: otro comerciante recibe 403 aunque la declare bien', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    await expect(e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png' }, beto)).rejects.toBeInstanceOf(ErrorProhibido);
+  });
+
+  it('cada subida usa una ruta nueva del servidor bajo la carpeta del producto: no sobrescribe archivos existentes', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana);
+    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana);
+    const rutas = r.imagenes.map((i) => i.ruta);
+    expect(new Set(rutas).size).toBe(2);
+    expect(rutas.every((x) => x.startsWith(`${p.id}/`))).toBe(true);
+    expect(e.almacen.archivos.size).toBe(2);
   });
 });

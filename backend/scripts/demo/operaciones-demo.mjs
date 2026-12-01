@@ -8,8 +8,10 @@
  * - `vincular`: enlaza una cuenta EXISTENTE de Supabase (por su authId) como cliente, sin contraseña (CA-DEMO-05).
  * - `sembrarFotos`: asocia las fotografías locales existentes y válidas; solo escribe `producto_imagenes` (CA-IMG-07).
  */
-import { CATEGORIAS, CLIENTE_PRUEBA, IDS, MOTIVO_INGRESO, PRODUCTOS, PUESTOS } from './datos-demo.mjs';
-import { evaluarFoto } from './fotos-demo.mjs';
+import { CATEGORIAS, CLIENTE_PRUEBA, CUENTAS_SESION_LOCAL, IDS, MOTIVO_INGRESO, PRODUCTOS, PUESTOS } from './datos-demo.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { evaluarFoto, leerProcedencia, motivoSinProcedencia } from './fotos-demo.mjs';
 
 const TABLAS_REQUERIDAS = ['usuarios', 'comerciantes', 'puestos', 'categorias', 'productos', 'producto_imagenes', 'inventarios', 'movimientos_inventario', 'carritos', 'carrito_items'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -177,6 +179,8 @@ export async function limpiar(db) {
     const borrar = async (sql, params) => (await db.query(sql, params)).rowCount ?? 0;
     const inventarios = `select id from inventarios where producto_id = any($1::uuid[])`;
     const borrados = {
+      // Cuentas de sesión local de `api-local` (sus asignaciones a puestos se borran en cascada).
+      cuentasSesionLocal: await borrar(`delete from usuarios where id = any($1::uuid[])`, [CUENTAS_SESION_LOCAL.map((c) => c.id)]),
       carritoItems: await borrar(`delete from carrito_items where producto_id = any($1::uuid[]) or carrito_id in (select id from carritos where usuario_id = any($2::uuid[]))`, [IDS.productos, IDS.usuarios]),
       carritos: await borrar(`delete from carritos where usuario_id = any($1::uuid[])`, [IDS.usuarios]),
       reservas: await borrar(`delete from reservas_inventario where inventario_id in (${inventarios})`, [IDS.productos]),
@@ -198,11 +202,13 @@ export async function limpiar(db) {
 }
 
 /**
- * Vincula una cuenta EXISTENTE de Supabase Auth (identificada por su `authId`, el `sub` de su sesión) como CLIENTE en
- * `mercado_dev`, para usar el carrito desde la interfaz. No crea cuentas ni guarda contraseñas. No cambia el rol de un
- * usuario ya existente.
+ * Vincula una cuenta EXISTENTE de Supabase Auth (identificada por su `authId`, el `sub` de su sesión) como CLIENTE (por
+ * defecto) o ADMINISTRADOR en `mercado_dev`, para usar la interfaz con una sesión real. No crea cuentas ni guarda
+ * contraseñas. No cambia el rol de un usuario ya existente. Los comerciantes se crean desde el panel del administrador.
  */
-export async function vincular(db, { authId, email, nombres = 'Cliente', apellidos = 'Demostración' }) {
+export const ROLES_VINCULABLES = ['CLIENTE', 'ADMINISTRADOR'];
+export async function vincular(db, { authId, email, nombres = 'Cliente', apellidos = 'Demostración', rol = 'CLIENTE' }) {
+  if (!ROLES_VINCULABLES.includes(rol)) throw new Error(`--rol debe ser ${ROLES_VINCULABLES.join(' o ')} (los comerciantes se crean desde el panel del administrador).`);
   await exigirEsquema(db);
   if (typeof authId !== 'string' || !UUID.test(authId)) throw new Error('--auth-id debe ser el UUID de la cuenta de Supabase (el «sub» de su sesión).');
   const correo = String(email ?? '').trim().toLowerCase();
@@ -213,10 +219,10 @@ export async function vincular(db, { authId, email, nombres = 'Cliente', apellid
   if (previo.rows.length > 0) throw new Error(`ABORTADO: el correo ${correo} ya pertenece a otro usuario de mercado_dev con otra identidad.`);
   const { rows } = await db.query(
     `insert into usuarios (id, email, nombres, apellidos, rol, estado, "authId", "creadoEn", "actualizadoEn")
-     values (gen_random_uuid(), $1, $2, $3, 'CLIENTE', 'ACTIVO', $4, now(), now()) returning id`,
-    [correo, nombres, apellidos, authId],
+     values (gen_random_uuid(), $1, $2, $3, $5::"RolUsuario", 'ACTIVO', $4, now(), now()) returning id`,
+    [correo, nombres, apellidos, authId, rol],
   );
-  return { estado: 'vinculado', id: rows[0].id, email: correo, rol: 'CLIENTE' };
+  return { estado: 'vinculado', id: rows[0].id, email: correo, rol };
 }
 
 /** Huella (md5 de todas las filas) de las tablas que el seed de fotografías NO debe tocar. */
@@ -245,11 +251,14 @@ export async function sembrarFotos(db, carpeta) {
   await db.query('begin isolation level repeatable read');
   try {
     const antes = await huella(db);
+    const procedencia = leerProcedencia(carpeta);
     for (const p of PRODUCTOS) {
       const foto = evaluarFoto(carpeta, p.archivoFoto);
-      if (foto.estado !== 'valida') {
+      // Spec 007 (CA-UI-13), D1: además de ser un WebP válido, la foto debe tener procedencia y licencia verificables.
+      const sinProcedencia = foto.estado === 'valida' ? motivoSinProcedencia(procedencia, p.archivoFoto, readFileSync(join(carpeta, p.archivoFoto))) : null;
+      if (foto.estado !== 'valida' || sinProcedencia) {
         r.retiradas += (await db.query(`delete from producto_imagenes where id = $1`, [p.imagenId])).rowCount ?? 0;
-        r.pendientes.push({ archivo: p.archivoFoto, motivo: foto.detalle ? `${foto.estado}: ${foto.detalle}` : foto.estado });
+        r.pendientes.push({ archivo: p.archivoFoto, motivo: sinProcedencia ? `sin-procedencia: ${sinProcedencia}` : foto.detalle ? `${foto.estado}: ${foto.detalle}` : foto.estado });
         continue;
       }
       const ajena = await db.query(`select 1 from producto_imagenes where "productoId" = $1 and orden = 0 and id <> $2`, [p.id, p.imagenId]);
@@ -263,7 +272,7 @@ export async function sembrarFotos(db, carpeta) {
          where (producto_imagenes."productoId", producto_imagenes.ruta, producto_imagenes."textoAlternativo", producto_imagenes.orden)
            is distinct from (excluded."productoId", excluded.ruta, excluded."textoAlternativo", 0)
          returning (xmax = 0) as insertado`,
-        [p.imagenId, p.id, p.rutaFoto, p.nombre],
+        [p.imagenId, p.id, p.rutaFoto, `${p.nombre} (foto ilustrativa)`],
       );
       if (res.rows.length === 0) r.sinCambios++;
       else if (res.rows[0].insertado) r.insertadas++;

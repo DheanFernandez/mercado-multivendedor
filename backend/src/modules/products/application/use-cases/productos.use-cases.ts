@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Rol, esAdministrador, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
 import type { AlmacenArchivos } from '../../../../shared/application/ports/almacen-archivos.port.js';
@@ -9,7 +9,7 @@ import {
   PuestoNoEncontradoError,
   PuestoNoOperativoError,
 } from '../../domain/errors.js';
-import { type DatosProducto, type EstadoPublicacion, Producto } from '../../domain/producto.entity.js';
+import { type DatosProducto, type EstadoPublicacion, Producto, type TipoProcedencia } from '../../domain/producto.entity.js';
 import { esUuid } from '../../../../shared/application/paginacion.js';
 import { paginar, type Pagina } from '../../../../shared/application/paginacion.js';
 import type { CategoriaRepository, ProductoRepository, PuestoConsultaPort, PuestoParaProductos } from '../ports/ports.js';
@@ -118,7 +118,10 @@ export interface FiltroGestion {
   limite?: number;
 }
 
-/** Comerciante: solo productos de sus puestos. Administrador: lectura de todos (supervisión). Cliente: no. */
+/**
+ * Comerciante: solo productos de sus puestos. Trabajador: lectura de los productos de sus puestos asignados.
+ * Administrador: lectura de todos (supervisión). Cliente: no.
+ */
 export class ListarProductosGestion {
   constructor(
     private readonly productos: ProductoRepository,
@@ -137,6 +140,10 @@ export class ListarProductosGestion {
     } else if (actor.rol === Rol.COMERCIANTE) {
       puestoIds = await this.puestos.idsDeTitular(actor.id);
       if (f.puestoId && !puestoIds.includes(f.puestoId)) throw new ErrorProhibido('No puede consultar productos de otro comerciante.');
+      if (puestoIds.length === 0) return { datos: [], pagina, limite, total: 0, totalPaginas: 0 };
+    } else if (actor.rol === Rol.TRABAJADOR_PUESTO) {
+      puestoIds = await this.puestos.idsDeTrabajador(actor.id);
+      if (f.puestoId && !puestoIds.includes(f.puestoId)) throw new ErrorProhibido('No puede consultar productos de un puesto no asignado.');
       if (puestoIds.length === 0) return { datos: [], pagina, limite, total: 0, totalPaginas: 0 };
     } else {
       throw new ErrorProhibido('No tiene permiso para gestionar productos.');
@@ -171,6 +178,16 @@ export class ObtenerProductoGestion {
   ) {}
 
   async ejecutar(id: string, actor: Actor): Promise<Producto> {
+    if (actor.rol === Rol.TRABAJADOR_PUESTO) {
+      // Lectura para el trabajador asignado; cualquier escritura sigue exigiendo al titular (cargarPropio).
+      if (!esUuid(id)) throw new ProductoNoEncontradoError();
+      const producto = await this.productos.buscarPorId(id);
+      const puesto = producto ? await this.puestos.obtener(producto.puestoId) : null;
+      if (!producto || !puesto || !puesto.usuarioIdsTrabajadores.includes(actor.id)) {
+        throw new ErrorProhibido('Solo puede consultar productos de los puestos que tiene asignados.');
+      }
+      return producto;
+    }
     if (!esAdministrador(actor)) return (await cargarPropio(id, actor, this.productos, this.puestos)).producto;
     if (!esUuid(id)) throw new ProductoNoEncontradoError();
     const producto = await this.productos.buscarPorId(id);
@@ -192,6 +209,31 @@ export interface ArchivoImagen {
   contenido: Buffer;
   tipoMime: string;
   textoAlternativo?: string | null;
+  /** Declaración del comerciante (spec 007, CA-UI-13): PROPIA o AUTORIZADA. */
+  procedencia?: unknown;
+  /** Quién autorizó y en qué condiciones (obligatorio para AUTORIZADA). */
+  detalleProcedencia?: unknown;
+  /** Confirmación expresa de que tiene derecho a publicar la foto ("true"). */
+  confirmacion?: unknown;
+}
+
+const PROCEDENCIAS: readonly TipoProcedencia[] = ['PROPIA', 'AUTORIZADA'];
+
+/** Valida la declaración de procedencia. Las fotos ilustrativas o de terceros sin permiso no se admiten. */
+function declaracion(archivo: ArchivoImagen): { tipo: TipoProcedencia; detalle: string | null } {
+  if (archivo.confirmacion !== true && archivo.confirmacion !== 'true') {
+    throw new ErrorDeValidacion('Confirme que la fotografía es suya o que tiene autorización para publicarla.');
+  }
+  if (typeof archivo.procedencia !== 'string' || !PROCEDENCIAS.includes(archivo.procedencia as TipoProcedencia)) {
+    throw new ErrorDeValidacion('Indique la procedencia de la fotografía: PROPIA o AUTORIZADA.');
+  }
+  const tipo = archivo.procedencia as TipoProcedencia;
+  const bruto = archivo.detalleProcedencia;
+  if (bruto !== undefined && bruto !== null && typeof bruto !== 'string') throw new ErrorDeValidacion('El detalle de la procedencia debe ser texto.');
+  const detalle = typeof bruto === 'string' ? bruto.trim() : '';
+  if (detalle.length > 300) throw new ErrorDeValidacion('El detalle de la procedencia admite hasta 300 caracteres.');
+  if (tipo === 'AUTORIZADA' && detalle.length < 3) throw new ErrorDeValidacion('Indique quién autorizó la fotografía y en qué condiciones.');
+  return { tipo, detalle: detalle || null };
 }
 
 export class SubirImagenProducto {
@@ -210,10 +252,23 @@ export class SubirImagenProducto {
     }
     // El tipo declarado por el cliente no basta: se verifica la firma real del archivo.
     if (!tipo.firma(archivo.contenido)) throw new ErrorDeValidacion('El contenido no coincide con el tipo de imagen indicado.');
+    const { tipo: tipoProcedencia, detalle } = declaracion(archivo);
 
+    // Ruta generada por el servidor bajo la carpeta del producto: un comerciante nunca elige ni reutiliza la ruta de otro.
     const imagenId = randomUUID();
     const ruta = `${producto.id}/${imagenId}.${tipo.extension}`;
-    producto.agregarImagen({ id: imagenId, ruta, textoAlternativo: archivo.textoAlternativo }); // valida límite y texto antes de subir
+    producto.agregarImagen({
+      id: imagenId,
+      ruta,
+      textoAlternativo: archivo.textoAlternativo,
+      procedencia: {
+        tipo: tipoProcedencia,
+        detalle,
+        declaradaPorId: actor.id,
+        sha256: createHash('sha256').update(archivo.contenido).digest('hex'),
+        bytes: archivo.contenido.length,
+      },
+    }); // valida límite y texto antes de subir
     await this.almacen.subir(ruta, archivo.contenido, archivo.tipoMime);
     try {
       await this.productos.guardar(producto);

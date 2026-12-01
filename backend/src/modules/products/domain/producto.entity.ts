@@ -16,11 +16,24 @@ export type UnidadVenta = (typeof UnidadVenta)[keyof typeof UnidadVenta];
 export type EstadoPublicacion = 'BORRADOR' | 'PUBLICADO' | 'DESACTIVADO';
 export const MAX_IMAGENES = 5;
 
+export type TipoProcedencia = 'PROPIA' | 'AUTORIZADA';
+
+/** Procedencia declarada al subir la foto (spec 007, CA-UI-13). Inmutable una vez guardada. */
+export interface ProcedenciaImagen {
+  tipo: TipoProcedencia;
+  detalle: string | null;
+  declaradaPorId: string;
+  sha256: string;
+  bytes: number;
+}
+
 export interface ImagenProducto {
   id: string;
   ruta: string;
   textoAlternativo: string | null;
   orden: number;
+  /** null: imagen anterior al registro de procedencia o ilustrativa de la demostración. */
+  procedencia?: ProcedenciaImagen | null;
 }
 
 export interface ProductoProps {
@@ -114,10 +127,10 @@ export class Producto {
     this.props = { ...this.props, estado: 'DESACTIVADO' };
   }
 
-  agregarImagen(datos: { id: string; ruta: string; textoAlternativo?: string | null }): ImagenProducto {
+  agregarImagen(datos: { id: string; ruta: string; textoAlternativo?: string | null; procedencia?: ProcedenciaImagen | null }): ImagenProducto {
     if (this.props.imagenes.length >= MAX_IMAGENES) throw new LimiteImagenesError(MAX_IMAGENES);
     const orden = this.props.imagenes.reduce((m, i) => Math.max(m, i.orden), -1) + 1;
-    const imagen = { id: datos.id, ruta: datos.ruta, textoAlternativo: texto(datos.textoAlternativo, 'El texto alternativo', 200), orden };
+    const imagen = { id: datos.id, ruta: datos.ruta, textoAlternativo: texto(datos.textoAlternativo, 'El texto alternativo', 200), orden, procedencia: datos.procedencia ?? null };
     this.props = { ...this.props, imagenes: [...this.props.imagenes, imagen] };
     return imagen;
   }

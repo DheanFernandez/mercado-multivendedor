@@ -13,6 +13,7 @@ import {
 import {
   ConfirmarVentaReservada,
   ConsultarDisponibilidad,
+  ConsultarDisponibilidades,
   ConsultarInventarioProducto,
   ExpirarReservasVencidas,
   LiberarReserva,
@@ -241,5 +242,72 @@ describe('Liberación, venta y expiración', () => {
     await confirmar.ejecutar('pagado');
     expect(await new ExpirarReservasVencidas(inv, () => new Date('2026-11-05T11:00:00Z')).ejecutar()).toEqual({ reservasLiberadas: 0, unidades: 0 });
     expect(await inv.obtener(P1)).toMatchObject({ stockFisico: 7, stockReservado: 0 });
+  });
+});
+
+describe('ConsultarDisponibilidades (spec 004, E6-B; solo lectura)', () => {
+  it('CA-E6-07 · disponible = físico − reservado, coherente con la reserva (5 y 5 → 0; 5 y 4 → 1)', async () => {
+    const consultar = new ConsultarDisponibilidades(inv);
+    await reservar.ejecutar({ claveOperacion: 'e6-a', items: [{ productoId: P2, cantidad: 4 }], expiraEn: futuro() });
+    expect((await consultar.ejecutar([P2])).get(P2)).toBe(1);
+    await reservar.ejecutar({ claveOperacion: 'e6-b', items: [{ productoId: P2, cantidad: 1 }], expiraEn: futuro() });
+    expect((await consultar.ejecutar([P2])).get(P2)).toBe(0);
+    const e = await new ConsultarInventarioProducto(inv, prop).ejecutar(P2, A);
+    expect(e).toMatchObject({ stockFisico: 5, stockReservado: 5, stockDisponible: 0 });
+  });
+
+  it('CA-E6-06 · varios productos a la vez; sin existencias registradas vale 0; ids repetidos se consultan una vez', async () => {
+    const r = await new ConsultarDisponibilidades(inv).ejecutar([P1, P2, PB, P1]);
+    expect([...r.entries()]).toEqual([
+      [P1, 10],
+      [P2, 5],
+      [PB, 0],
+    ]);
+  });
+
+  it('no modifica existencias ni reservas y valida la entrada', async () => {
+    const consultar = new ConsultarDisponibilidades(inv);
+    const antes = await new ConsultarInventarioProducto(inv, prop).ejecutar(P1, A);
+    await consultar.ejecutar([P1]);
+    expect(await new ConsultarInventarioProducto(inv, prop).ejecutar(P1, A)).toEqual(antes);
+    await expect(consultar.ejecutar(['no-es-uuid'])).rejects.toThrow(ErrorDeValidacion);
+    await expect(consultar.ejecutar(Array.from({ length: 101 }, (_, i) => id(1000 + i)))).rejects.toThrow(ErrorDeValidacion);
+    expect((await consultar.ejecutar([])).size).toBe(0);
+  });
+});
+
+describe('Trabajador de puesto asignado (roles, Fase 3)', () => {
+  const asignar = () => {
+    prop.productos.set(P1, { puestoId: id(201), usuarioIdTitular: A.id, usuarioIdsTrabajadores: [TRABAJADOR.id] });
+    prop.productos.set(P2, { puestoId: id(201), usuarioIdTitular: A.id, usuarioIdsTrabajadores: [TRABAJADOR.id] });
+  };
+
+  it('registra ingresos y ajustes en su puesto y el movimiento queda a su nombre', async () => {
+    asignar();
+    await registrar.ejecutar(P1, { tipo: 'INGRESO', cantidad: 3 }, TRABAJADOR);
+    await registrar.ejecutar(P1, { tipo: 'AJUSTE', cantidad: -1, motivo: 'merma' }, TRABAJADOR);
+    expect((await inv.obtener(P1))!.stockFisico).toBe(12);
+    const movs = await new ListarMovimientos(inv, prop).ejecutar(P1, TRABAJADOR);
+    expect(movs.datos[0]).toMatchObject({ tipo: 'AJUSTE', actorId: TRABAJADOR.id });
+  });
+
+  it('no opera en puestos que no tiene asignados (otro comerciante)', async () => {
+    asignar();
+    await expect(registrar.ejecutar(PB, { tipo: 'INGRESO', cantidad: 1 }, TRABAJADOR)).rejects.toThrow(ErrorProhibido);
+    await expect(new ConsultarInventarioProducto(inv, prop).ejecutar(PB, TRABAJADOR)).rejects.toThrow(ErrorProhibido);
+  });
+
+  it('el listado solo incluye sus puestos asignados; sin asignación queda vacío', async () => {
+    await registrar.ejecutar(PB, { tipo: 'INGRESO', cantidad: 7 }, B);
+    const l = new ListarInventario(inv, prop);
+    expect((await l.ejecutar(TRABAJADOR)).total).toBe(0);
+    asignar();
+    expect((await l.ejecutar(TRABAJADOR)).datos.map((d) => d.productoId).sort()).toEqual([P1, P2]);
+    await expect(l.ejecutar(TRABAJADOR, { puestoId: id(202) })).rejects.toThrow(ErrorProhibido);
+  });
+
+  it('un comerciante asignado como trabajador de otro puesto no gana permisos por ello', async () => {
+    prop.productos.set(PB, { puestoId: id(202), usuarioIdTitular: B.id, usuarioIdsTrabajadores: [A.id] });
+    await expect(registrar.ejecutar(PB, { tipo: 'INGRESO', cantidad: 1 }, A)).rejects.toThrow(ErrorProhibido);
   });
 });

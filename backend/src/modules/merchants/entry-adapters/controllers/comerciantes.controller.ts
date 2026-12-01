@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import type { Actor } from '../../../../shared/domain/actor.js';
 import { ActorRequerido, Public } from '../../../../shared/http/actor.js';
 import {
@@ -11,6 +11,8 @@ import {
 } from '../../application/use-cases/gestion-merchants.use-cases.js';
 import { ConsultarComerciante, ListarComerciantes, RegistrarComerciante } from '../../application/use-cases/comerciantes.use-cases.js';
 import { ListarPuestos, RegistrarPuesto } from '../../application/use-cases/puestos.use-cases.js';
+
+import { AsignarTrabajador, ListarTrabajadoresDePuesto, RetirarTrabajador } from '../../application/use-cases/trabajadores.use-cases.js';
 
 const num = (v?: string) => (v === undefined ? undefined : Number(v));
 
@@ -29,6 +31,9 @@ export class ComerciantesController {
     @Inject(CambiarEstadoPuesto) private readonly estadoPuesto: CambiarEstadoPuesto,
     @Inject(ObtenerPuesto) private readonly obtenerPuesto: ObtenerPuesto,
     @Inject(ListarPuestosPublicos) private readonly puestosPublicos: ListarPuestosPublicos,
+    @Inject(AsignarTrabajador) private readonly asignarTrabajador: AsignarTrabajador,
+    @Inject(RetirarTrabajador) private readonly retirarTrabajador: RetirarTrabajador,
+    @Inject(ListarTrabajadoresDePuesto) private readonly trabajadoresDePuesto: ListarTrabajadoresDePuesto,
   ) {}
 
   @Post('comerciantes')
@@ -99,5 +104,24 @@ export class ComerciantesController {
   @Patch('puestos/:id/estado')
   async estadoDelPuesto(@Param('id', new ParseUUIDPipe()) id: string, @Body() cuerpo: { activo: boolean }, @ActorRequerido() actor: Actor) {
     return (await this.estadoPuesto.ejecutar(id, cuerpo?.activo, actor)).toJSON();
+  }
+
+  /** Trabajadores asignados al puesto (administrador o comerciante titular). */
+  @Get('puestos/:id/trabajadores')
+  async trabajadores(@Param('id', new ParseUUIDPipe()) id: string, @ActorRequerido() actor: Actor) {
+    return this.trabajadoresDePuesto.ejecutar(id, actor);
+  }
+
+  /** Asigna un usuario TRABAJADOR_PUESTO al puesto (solo administrador; idempotente). */
+  @Put('puestos/:id/trabajadores/:usuarioId')
+  async asignar(@Param('id', new ParseUUIDPipe()) id: string, @Param('usuarioId', new ParseUUIDPipe()) usuarioId: string, @ActorRequerido() actor: Actor) {
+    return this.asignarTrabajador.ejecutar(id, usuarioId, actor);
+  }
+
+  /** Retira la asignación (solo administrador). Devuelve las asignaciones restantes del puesto. */
+  @Delete('puestos/:id/trabajadores/:usuarioId')
+  async retirar(@Param('id', new ParseUUIDPipe()) id: string, @Param('usuarioId', new ParseUUIDPipe()) usuarioId: string, @ActorRequerido() actor: Actor) {
+    await this.retirarTrabajador.ejecutar(id, usuarioId, actor);
+    return this.trabajadoresDePuesto.ejecutar(id, actor);
   }
 }

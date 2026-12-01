@@ -5,7 +5,7 @@
 import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { U, bearer, crearAppEnMemoria } from './helpers/app-en-memoria.js';
+import { U, bearer, crearAppEnMemoria, uid } from './helpers/app-en-memoria.js';
 
 describe('Inventario (HTTP)', () => {
   let app: INestApplication;
@@ -67,8 +67,8 @@ describe('Inventario (HTTP)', () => {
     await http().get(`/api/v1/inventario?puestoId=${h.ids.puestoA}`).set(ajeno).expect(403);
   });
 
-  it('roles sin permiso: cliente y trabajador 403; el administrador lee pero no escribe', async () => {
-    for (const n of [U.CLIENTE, U.TRABAJADOR]) {
+  it('roles sin permiso: cliente 403; el administrador lee pero no escribe', async () => {
+    for (const n of [U.CLIENTE]) {
       await http().get(base()).set(bearer(n)).expect(403);
       await http().get('/api/v1/inventario').set(bearer(n)).expect(403);
       await http().post(`${base()}/movimientos`).set(bearer(n)).send({ tipo: 'INGRESO', cantidad: 1 }).expect(403);
@@ -76,6 +76,25 @@ describe('Inventario (HTTP)', () => {
     await http().get(base()).set(bearer(U.ADMIN)).expect(200);
     expect((await http().get('/api/v1/inventario').set(bearer(U.ADMIN)).expect(200)).body.total).toBe(1);
     await http().post(`${base()}/movimientos`).set(bearer(U.ADMIN)).send({ tipo: 'INGRESO', cantidad: 1 }).expect(403);
+  });
+
+  it('trabajador asignado: registra movimientos en su puesto; al retirarlo el administrador, pierde el acceso', async () => {
+    const trabajador = bearer(U.TRABAJADOR);
+    const antes = (await http().get(base()).set(trabajador).expect(200)).body.stockFisico as number;
+    const r = await http().post(`${base()}/movimientos`).set(trabajador).send({ tipo: 'INGRESO', cantidad: 3 }).expect(201);
+    expect(r.body.stockFisico).toBe(antes + 3);
+    // Solo lectura y stock: no puede editar el producto ni su precio.
+    await http().patch(`/api/v1/productos/${h.ids.producto}`).set(trabajador).send({ precio: '1.00' }).expect(403);
+    const ruta = `/api/v1/puestos/${h.ids.puestoA}/trabajadores/${uid(U.TRABAJADOR)}`;
+    await http().delete(ruta).set(trabajador).expect(403);
+    const restantes = await http().delete(ruta).set(bearer(U.ADMIN)).expect(200);
+    expect(restantes.body).toEqual([]);
+    await http().post(`${base()}/movimientos`).set(trabajador).send({ tipo: 'INGRESO', cantidad: 1 }).expect(403);
+    expect((await http().get('/api/v1/inventario').set(trabajador).expect(200)).body.total).toBe(0);
+    // Reasignación idempotente por el administrador.
+    await http().put(ruta).set(bearer(U.ADMIN)).expect(200);
+    await http().put(ruta).set(bearer(U.ADMIN)).expect(200);
+    expect((await http().get(`/api/v1/puestos/${h.ids.puestoA}/trabajadores`).set(bearer(U.COM_A)).expect(200)).body).toHaveLength(1);
   });
 
   it('producto inexistente o identificador malformado: 404', async () => {

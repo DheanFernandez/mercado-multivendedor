@@ -1,9 +1,9 @@
-import { esAdministrador, type Actor } from '../../../../shared/domain/actor.js';
+import { Rol, esAdministrador, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorProhibido } from '../../../../shared/domain/errors.js';
 import type { Comerciante } from '../../domain/comerciante.entity.js';
 import { ComercianteInactivoError, ComercianteNoEncontradoError, PuestoNoEncontradoError } from '../../domain/errors.js';
 import type { Puesto } from '../../domain/puesto.entity.js';
-import type { ComercianteRepository, PuestoRepository } from '../ports/ports.js';
+import type { AsignacionTrabajadorRepository, ComercianteRepository, PuestoRepository } from '../ports/ports.js';
 import { validarPaginacion } from './comerciantes.use-cases.js';
 
 const exigirAdmin = (actor: Actor, mensaje: string) => {
@@ -74,17 +74,23 @@ export class CambiarEstadoPuesto {
   }
 }
 
-/** Administrador o comerciante titular. */
+/** Administrador, comerciante titular o trabajador asignado al puesto (lectura). */
 export class ObtenerPuesto {
   constructor(
     private readonly puestos: PuestoRepository,
     private readonly comerciantes: ComercianteRepository,
+    private readonly asignaciones?: AsignacionTrabajadorRepository,
   ) {}
 
   async ejecutar(id: string, actor: Actor): Promise<Puesto> {
     const puesto = await this.puestos.buscarPorId(id);
     if (esAdministrador(actor)) {
       if (!puesto) throw new PuestoNoEncontradoError();
+      return puesto;
+    }
+    if (actor.rol === Rol.TRABAJADOR_PUESTO && this.asignaciones) {
+      const asignados = await this.asignaciones.idsPuestosDeTrabajador(actor.id);
+      if (!puesto || !asignados.includes(puesto.id)) throw new ErrorProhibido('No tiene permiso para consultar este puesto.');
       return puesto;
     }
     const propio = await this.comerciantes.buscarPorUsuarioId(actor.id);
