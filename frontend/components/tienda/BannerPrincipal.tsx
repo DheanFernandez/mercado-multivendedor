@@ -145,9 +145,9 @@ export function BannerPrincipal({ mensajes }: { mensajes: MensajeBanner[] }) {
             <div className="relative flex h-full max-w-xl flex-col justify-center px-6 pb-9 sm:px-10 lg:px-12">
               <p className="text-sm font-semibold text-marca-200">{m.etiqueta}</p>
               {i === actual ? (
-                <h2 className="mt-1.5 text-balance text-[1.6rem] font-extrabold leading-[1.1] tracking-tight sm:text-4xl">{m.titulo}</h2>
+                <h2 className="mt-1.5 text-balance text-[1.6rem] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[2.35rem]">{m.titulo}</h2>
               ) : (
-                <p className="mt-1.5 text-balance text-[1.6rem] font-extrabold leading-[1.1] tracking-tight sm:text-4xl">{m.titulo}</p>
+                <p className="mt-1.5 text-balance text-[1.6rem] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[2.35rem]">{m.titulo}</p>
               )}
               <p className="mt-2 line-clamp-2 max-w-md text-[0.95rem] leading-relaxed text-white/90 sm:text-base">{m.texto}</p>
               <Link

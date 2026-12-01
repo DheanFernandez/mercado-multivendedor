@@ -10,7 +10,8 @@
     "obtenidaEl": "2026-11-25",
     "sha256Original": "5f37d6a57d1105d58c45026862a0066e3d542e1f8ba05c7db34f02b0317e8ba9",
     "cambios": "recorte panorámico y conversión a WebP",
-    "ilustrativa": true
+    "ilustrativa": true,
+    "sha256Archivo": "2c8b28f0b5e4cf0a4a4a50bfc4054e51c1bddadebc9077e41c49e5e1c081852f"
   },
   {
     "archivo": "banner-papas.webp",
@@ -23,6 +24,7 @@
     "obtenidaEl": "2026-11-25",
     "sha256Original": "0f082be99421740e305d9b64d551bcd32bb3c40da8f365db8f487be8c5bb5c9c",
     "cambios": "recorte panorámico y conversión a WebP",
-    "ilustrativa": true
+    "ilustrativa": true,
+    "sha256Archivo": "2b179153012c2200eb69ead4064015fda9b1b3e4364b95ec92ac245854bc19a3"
   }
 ]

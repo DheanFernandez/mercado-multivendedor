@@ -5,6 +5,9 @@ import type { BrowserContext } from "@playwright/test";
 export const EMISOR_LOCAL = "http://127.0.0.1:54399";
 export const AUTH_CLIENTE = "d3e000c1-0000-4000-8000-000000000001";
 export const AUTH_COMERCIANTE = "d3e000c2-0000-4000-8000-000000000001";
+/** Cuentas de `api-local` (backend/scripts/demo/datos-demo.mjs, CUENTAS_SESION_LOCAL); el trabajador opera en DEMO-A1. */
+export const AUTH_ADMIN = "d3e000ca-0000-4000-8000-000000000001";
+export const AUTH_TRABAJADOR = "d3e000cb-0000-4000-8000-000000000001";
 
 const b64url = (x: string | Buffer) => Buffer.from(x).toString("base64url");
 

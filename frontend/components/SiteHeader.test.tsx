@@ -80,11 +80,12 @@ describe("SiteHeader · encabezado y barra inferior por rol (spec 004, E4: CA-UI
     render(<SiteHeader />);
     await inferior().findByRole("link", { name: "Carrito" });
     expect(textos(inferior())).toEqual(["Inicio", "Catálogo", "Carrito", "Ofertas", "Mi cuenta"]);
-    expect(textos(principal())).toEqual(["Inicio", "Catálogo", "Ofertas", "Carrito", "Mi cuenta"]);
+    expect(textos(principal())).toEqual(["Inicio", "Catálogo", "Ofertas", "Carrito", "Mis pedidos", "Mi cuenta"]);
   });
 
   it.each([
-    ["COMERCIANTE", ["Inicio", "Catálogo", "Ofertas", "Mis productos", "Mi cuenta"], "/panel/productos"],
+    ["COMERCIANTE", ["Inicio", "Catálogo", "Ofertas", "Mi puesto", "Mi cuenta"], "/panel"],
+    ["TRABAJADOR_PUESTO", ["Inicio", "Catálogo", "Ofertas", "Inventario", "Mi cuenta"], "/panel/inventario"],
     ["ADMINISTRADOR", ["Inicio", "Catálogo", "Ofertas", "Panel", "Mi cuenta"], "/panel"],
   ])("%s: su panel en la barra inferior", async (rol, esperado, href) => {
     conSesion(rol);

@@ -28,7 +28,7 @@ export function SiteHeader() {
   const sesion = useSesionEncabezado();
   return (
     <>
-      <header className="sticky top-0 z-30 bg-marca-100/90 font-sans backdrop-blur-md">
+      <header className="material-cabecera sticky top-0 z-30 font-sans">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[4.5rem]">
           <Marca />
           <nav aria-label="Principal" className="hidden shrink-0 items-center gap-0.5 md:flex lg:gap-1">
@@ -112,7 +112,9 @@ function EnlacesPrincipales({ sesion, ruta }: { sesion: SesionEncabezado; ruta: 
             Carrito
           </>,
         )}
-      {sesion?.rol === "COMERCIANTE" && enlace("/panel/productos", "Mis productos")}
+      {sesion?.rol === "CLIENTE" && enlace("/pedidos", "Mis pedidos")}
+      {sesion?.rol === "COMERCIANTE" && enlace("/panel", "Mi puesto")}
+      {sesion?.rol === "TRABAJADOR_PUESTO" && enlace("/panel/inventario", "Inventario")}
       {sesion?.rol === "ADMINISTRADOR" && (
         <>
           {enlace("/panel", "Administración")}
@@ -146,7 +148,8 @@ function destinosInferiores(sesion: SesionEncabezado): Destino[] {
   if (sesion === undefined) return [inicio, catalogo, ofertas];
   if (sesion === null) return [inicio, catalogo, ofertas, { href: "/login", texto: "Ingresar", icono: IconoUsuario }];
   if (sesion.rol === "CLIENTE") return [inicio, catalogo, { href: "/carrito", texto: "Carrito", icono: IconoBolsa, central: true }, ofertas, cuenta];
-  if (sesion.rol === "COMERCIANTE") return [inicio, catalogo, ofertas, { href: "/panel/productos", texto: "Mis productos", icono: IconoTienda }, cuenta];
+  if (sesion.rol === "COMERCIANTE") return [inicio, catalogo, ofertas, { href: "/panel", texto: "Mi puesto", icono: IconoTienda }, cuenta];
+  if (sesion.rol === "TRABAJADOR_PUESTO") return [inicio, catalogo, ofertas, { href: "/panel/inventario", texto: "Inventario", icono: IconoTienda }, cuenta];
   if (sesion.rol === "ADMINISTRADOR") return [inicio, catalogo, ofertas, { href: "/panel", texto: "Panel", icono: IconoTienda }, cuenta];
   return [inicio, catalogo, ofertas, cuenta];
 }
@@ -154,7 +157,7 @@ function destinosInferiores(sesion: SesionEncabezado): Destino[] {
 function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: string | null }) {
   return (
     <nav aria-label="Accesos rápidos" className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 font-sans md:hidden">
-      <ul className="flex items-end justify-around rounded-[2rem] bg-white/95 px-1.5 pb-2 pt-2 shadow-flotante ring-1 ring-black/5 backdrop-blur-md">
+      <ul className="material-flotante flex items-end justify-around rounded-[2rem] px-1.5 pb-2 pt-2 ring-1 ring-black/5">
         {destinosInferiores(sesion).map((d) => {
           const actual = esActual(ruta, d.href);
           const Icono = d.icono;
@@ -162,7 +165,7 @@ function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: strin
             <li key={d.href} className="flex min-w-0 flex-1 justify-center">
               {d.central ? (
                 <Link href={d.href} aria-current={actual ? "page" : undefined} className="group -mt-7 flex flex-col items-center gap-1 rounded-2xl px-1 focus-visible:outline-none">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-marca-500 text-white shadow-lg ring-4 ring-white transition-colors group-hover:bg-marca-600 group-focus-visible:ring-marca-300">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-marca-500 text-white shadow-lg ring-4 ring-white transition-[background-color,transform] duration-150 ease-[var(--ease-salida)] group-hover:bg-marca-600 group-focus-visible:ring-marca-300 group-active:scale-[0.94] motion-reduce:group-active:scale-100">
                     <Icono className="h-6 w-6" />
                   </span>
                   <span className={`text-[0.7rem] font-semibold ${actual ? "text-marca-700" : "text-tinta-suave"}`}>{d.texto}</span>
@@ -171,7 +174,7 @@ function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: strin
                 <Link
                   href={d.href}
                   aria-current={actual ? "page" : undefined}
-                  className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-2 py-1 text-[0.7rem] font-medium text-tinta-suave transition-colors hover:text-tinta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 aria-[current=page]:font-bold aria-[current=page]:text-marca-700"
+                  className="flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1 text-[0.7rem] font-medium text-tinta-suave transition-[color,transform] duration-150 ease-[var(--ease-salida)] hover:text-tinta active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 aria-[current=page]:font-bold aria-[current=page]:text-marca-700"
                 >
                   <span className={`flex h-8 w-12 items-center justify-center rounded-full transition-colors ${actual ? "bg-marca-500 text-white shadow-sm" : ""}`}>
                     <Icono className="h-[1.3rem] w-[1.3rem]" />

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Boton, Mensaje, Pagina } from "@/components/auth/ui";
@@ -60,6 +61,11 @@ export default function Cuenta() {
           <div><dt className="font-medium">Correo</dt><dd>{perfil.email}</dd></div>
           <div><dt className="font-medium">Rol</dt><dd>{perfil.rol}</dd></div>
         </dl>
+      )}
+      {perfil?.rol === "CLIENTE" && (
+        <Link href="/pedidos" className="mb-3 flex h-12 w-full items-center justify-center rounded-xl bg-crema-100 px-4 font-bold text-tinta transition-[transform,background-color] duration-150 hover:bg-crema-200 active:scale-[0.98]">
+          Mis pedidos
+        </Link>
       )}
       <Boton type="button" onClick={salir}>Cerrar sesión</Boton>
     </Pagina>

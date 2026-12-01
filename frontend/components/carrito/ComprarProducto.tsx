@@ -19,7 +19,7 @@ const claseBotonPaso =
  * de ancho completo. Ocultar o mostrar controles según el rol es solo experiencia de usuario: el servidor autoriza cada
  * operación y decide el stock (un 409 muestra su mensaje).
  */
-export function ComprarProducto({ productoId }: { productoId: string }) {
+export function ComprarProducto({ productoId, agotado = false }: { productoId: string; agotado?: boolean }) {
   const sesion = useSesion();
   const sesionCaducada = useSesionCaducada();
   const idCantidad = useId();
@@ -29,6 +29,13 @@ export function ComprarProducto({ productoId }: { productoId: string }) {
   const [agregado, setAgregado] = useState<Carrito | null>(null);
 
   if (sesion.estado === "cargando") return <div aria-hidden="true" className="h-[4.75rem] animate-pulse rounded-2xl bg-crema-100" />;
+  // Spec 004, E6-B: agotado no ofrece la compra a nadie (el servidor la rechazaría igual).
+  if (agotado)
+    return (
+      <p role="status" className="rounded-2xl bg-crema-100 px-4 py-3.5 text-sm text-tinta-media">
+        <span className="font-bold text-tinta">Agotado.</span> El puesto no tiene unidades disponibles en este momento.
+      </p>
+    );
   if (sesion.estado === "visitante") {
     return (
       <Link href="/login" className={`${claseBoton("primario")} w-full py-3.5 text-base`}>

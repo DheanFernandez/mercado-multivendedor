@@ -2,6 +2,11 @@
 
 import { supabase } from "@/lib/supabase";
 import type {
+  AsignacionTrabajador,
+  EstadoSubpedido,
+  Pedido,
+  ResumenPedido,
+  SubpedidoRecibido,
   Carrito,
   Categoria,
   Comerciante,
@@ -107,7 +112,7 @@ export const detalleCatalogo = (id: string) => peticion<ProductoCatalogo>(`/api/
 
 export const misPuestos = () => peticion<Puesto[]>("/api/v1/puestos", {}, true);
 
-export const listarProductos = (f: { estado?: string; pagina?: number; limite?: number }) =>
+export const listarProductos = (f: { estado?: string; puestoId?: string; pagina?: number; limite?: number }) =>
   peticion<Pagina<Producto>>(`/api/v1/productos${consulta({ ...f })}`, {}, true);
 export const obtenerProducto = (id: string) => peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}`, {}, true);
 
@@ -125,10 +130,20 @@ export const actualizarProducto = (id: string, d: Partial<Omit<DatosProducto, "p
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}`, json("PATCH", d), true);
 export const cambiarEstadoProducto = (id: string, accion: "PUBLICAR" | "DESACTIVAR") =>
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/estado`, json("PATCH", { accion }), true);
-export const subirImagen = (id: string, archivo: File, textoAlternativo?: string) => {
+/** Declaración de procedencia que exige el servidor (spec 007, CA-UI-13). */
+export interface DeclaracionImagen {
+  procedencia: "PROPIA" | "AUTORIZADA";
+  detalleProcedencia?: string;
+}
+
+export const subirImagen = (id: string, archivo: File, declaracion: DeclaracionImagen, textoAlternativo?: string) => {
   const f = new FormData();
   f.append("archivo", archivo);
   if (textoAlternativo) f.append("textoAlternativo", textoAlternativo);
+  f.append("procedencia", declaracion.procedencia);
+  if (declaracion.detalleProcedencia?.trim()) f.append("detalleProcedencia", declaracion.detalleProcedencia.trim());
+  // Solo se envía tras marcar la casilla de confirmación en la interfaz.
+  f.append("confirmacion", "true");
   return peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/imagenes`, { method: "POST", body: f }, true);
 };
 export const eliminarImagen = (id: string, imagenId: string) =>
@@ -175,6 +190,15 @@ export const actualizarPuesto = (id: string, d: { codigo?: string; nombre?: stri
 export const cambiarEstadoPuesto = (id: string, activo: boolean) =>
   peticion<Puesto>(`/api/v1/puestos/${encodeURIComponent(id)}/estado`, json("PATCH", { activo }), true);
 
+// ───── Trabajadores de puesto (asignación solo por el administrador; el titular consulta) ─────
+
+const rutaTrabajadores = (puestoId: string) => `/api/v1/puestos/${encodeURIComponent(puestoId)}/trabajadores`;
+export const trabajadoresDePuesto = (puestoId: string) => peticion<AsignacionTrabajador[]>(rutaTrabajadores(puestoId), {}, true);
+export const asignarTrabajador = (puestoId: string, usuarioId: string) =>
+  peticion<AsignacionTrabajador>(`${rutaTrabajadores(puestoId)}/${encodeURIComponent(usuarioId)}`, { method: "PUT" }, true);
+export const retirarTrabajador = (puestoId: string, usuarioId: string) =>
+  peticion<AsignacionTrabajador[]>(`${rutaTrabajadores(puestoId)}/${encodeURIComponent(usuarioId)}`, { method: "DELETE" }, true);
+
 /** Público: puestos operativos, para filtrar el catálogo (RF18). */
 export const puestosPublicos = () => peticion<{ id: string; codigo: string; nombre: string }[]>("/api/v1/puestos/publicos");
 
@@ -200,3 +224,19 @@ export const listarMovimientos = (productoId: string, f: { pagina?: number; limi
 /** INGRESO y DEVOLUCION suman unidades (> 0); AJUSTE acepta negativos y exige motivo. El servidor valida todo. */
 export const registrarMovimiento = (productoId: string, d: { tipo: TipoMovimientoManual; cantidad: number; motivo?: string }) =>
   peticion<ExistenciasProducto>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}/movimientos`, json("POST", d), true);
+
+// ───── Pedidos (recojo en el puesto y pago presencial; sin cobros en línea) ─────
+
+/**
+ * Confirma el carrito como pedido. `claveIdempotencia` se reutiliza en los reintentos: el servidor devuelve el mismo
+ * pedido y no reserva otra vez. `totalEsperado` es el total que vio el cliente: si un precio cambió, 409 y nada se crea.
+ */
+export const confirmarPedido = (d: { claveIdempotencia: string; totalEsperado: string }) => peticion<Pedido>("/api/v1/pedidos", json("POST", d), true);
+export const listarMisPedidos = (f: { pagina?: number; limite?: number } = {}) => peticion<Pagina<ResumenPedido>>(`/api/v1/pedidos${consulta({ ...f })}`, {}, true);
+export const obtenerPedido = (id: string) => peticion<Pedido>(`/api/v1/pedidos/${encodeURIComponent(id)}`, {}, true);
+export const cancelarPedido = (id: string) => peticion<Pedido>(`/api/v1/pedidos/${encodeURIComponent(id)}/cancelacion`, { method: "POST" }, true);
+
+export const listarPedidosRecibidos = (f: { estado?: string; puestoId?: string; pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<SubpedidoRecibido>>(`/api/v1/subpedidos${consulta({ ...f })}`, {}, true);
+export const cambiarEstadoPedidoPuesto = (id: string, estado: EstadoSubpedido) =>
+  peticion<SubpedidoRecibido>(`/api/v1/subpedidos/${encodeURIComponent(id)}/estado`, json("PATCH", { estado }), true);

@@ -113,3 +113,23 @@ describe("Agregar al carrito desde la tarjeta (spec 004, E4: CA-UI-06, CA-UI-07)
     expect(screen.queryByRole("link", { name: /al carrito/ })).toBeNull();
   });
 });
+
+describe("Producto agotado (spec 004, E6-B: CA-E6-09)", () => {
+  it("cliente y visitante ven «Agotado» deshabilitado y no se envía nada", async () => {
+    for (const rol of ["CLIENTE", null]) {
+      Object.values(m).forEach((f) => f.mockReset());
+      conSesion(rol);
+      const agotado = { ...PALTA, disponible: false };
+      function Una() {
+        const c = useAgregarAlCarrito();
+        return <BotonAgregar producto={agotado} sesion={c.sesion} enviando={c.enviando} alAgregar={c.agregar} />;
+      }
+      const { unmount } = render(<Una />);
+      const boton = await screen.findByRole("button", { name: "Palta fuerte: agotado" });
+      expect(boton).toBeDisabled();
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(m.agregarAlCarrito).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+});

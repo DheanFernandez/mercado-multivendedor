@@ -73,6 +73,14 @@ export function BotonAgregar({
   agregado?: string | null;
   alAgregar: (p: ProductoCatalogo) => void;
 }) {
+  // Spec 004, E6-B: sin unidades disponibles no se ofrece agregar (el servidor lo rechazaría igual).
+  if (producto.disponible === false && (sesion.estado === "visitante" || sesion.estado === "cliente")) {
+    return (
+      <button type="button" disabled aria-label={`${producto.nombre}: agotado`} className={`${claseCirculo} bg-crema-300 text-tinta-media shadow-none hover:bg-crema-300`}>
+        Agotado
+      </button>
+    );
+  }
   if (sesion.estado === "visitante") {
     return (
       <Link href="/login" aria-label={`Ingresar para agregar ${producto.nombre} al carrito`} title="Ingresar para comprar" className={claseCirculo}>

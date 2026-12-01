@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
 import { Aviso, Cargando, Contenedor, Entrada, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
-import { actualizarPuesto, cambiarEstadoPuesto, listarComerciantes, listarPuestos, registrarPuesto } from "@/lib/api";
+import { actualizarPuesto, asignarTrabajador, cambiarEstadoPuesto, listarComerciantes, listarPuestos, listarUsuarios, registrarPuesto, retirarTrabajador, trabajadoresDePuesto } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
 
 const LIMITE = 10;
@@ -22,6 +22,7 @@ function Gestion() {
   const [filtro, setFiltro] = useState("");
   const [pagina, setPagina] = useState(1);
   const [editando, setEditando] = useState<string | null>(null);
+  const [personal, setPersonal] = useState<string | null>(null);
   const comerciantes = useCarga("comerciantes", () => listarComerciantes({ limite: 100 }));
   const puestos = useCarga(`puestos|${filtro}|${pagina}`, () => listarPuestos({ comercianteId: filtro || undefined, limite: LIMITE, desplazamiento: (pagina - 1) * LIMITE }));
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
@@ -124,7 +125,8 @@ function Gestion() {
                       </td>
                     </tr>
                   ) : (
-                    <tr key={p.id}>
+                    <Fragment key={p.id}>
+                    <tr>
                       <td className="px-4 py-3 font-medium text-tinta">{p.codigo}</td>
                       <td className="px-4 py-3">{p.nombre}</td>
                       <td className="px-4 py-3">{nombres.get(p.comercianteId) ?? "—"}</td>
@@ -135,9 +137,20 @@ function Gestion() {
                           <button type="button" className={claseBoton("secundario")} disabled={ocupado} onClick={() => void operar(() => cambiarEstadoPuesto(p.id, p.estado !== "ACTIVO"), p.estado === "ACTIVO" ? "Puesto desactivado: sus productos salen del catálogo." : "Puesto reactivado.")}>
                             {p.estado === "ACTIVO" ? "Desactivar" : "Reactivar"}
                           </button>
+                          <button type="button" className={claseBoton("secundario")} aria-expanded={personal === p.id} aria-controls={`personal-${p.id}`} onClick={() => setPersonal(personal === p.id ? null : p.id)}>
+                            Trabajadores
+                          </button>
                         </div>
                       </td>
                     </tr>
+                    {personal === p.id && (
+                      <tr id={`personal-${p.id}`}>
+                        <td colSpan={5} className="bg-crema-50 px-4 py-4">
+                          <TrabajadoresDelPuesto puestoId={p.id} codigo={p.codigo} />
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   ),
                 )}
                 {puestos.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-tinta-suave">No hay puestos registrados.</td></tr>}
@@ -148,5 +161,88 @@ function Gestion() {
         </>
       )}
     </Contenedor>
+  );
+}
+
+/**
+ * Personal del puesto. Solo se pueden asignar cuentas ACTIVAS con el rol TRABAJADOR_PUESTO (el rol se cambia en
+ * Usuarios). El backend vuelve a comprobarlo y registra qué administrador hizo la asignación.
+ */
+function TrabajadoresDelPuesto({ puestoId, codigo }: { puestoId: string; codigo: string }) {
+  const asignados = useCarga(`trabajadores-${puestoId}`, () => trabajadoresDePuesto(puestoId));
+  const usuarios = useCarga("usuarios-trabajadores", () => listarUsuarios({ limite: 100 }));
+  const [elegido, setElegido] = useState("");
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const porId = new Map((usuarios.datos ?? []).map((u) => [u.id, u]));
+  const idsAsignados = new Set((asignados.datos ?? []).map((a) => a.usuarioId));
+  const candidatos = (usuarios.datos ?? []).filter((u) => u.rol === "TRABAJADOR_PUESTO" && u.estado === "ACTIVO" && !idsAsignados.has(u.id));
+
+  async function operar(accion: () => Promise<unknown>, ok: string) {
+    setOcupado(true);
+    setAviso(null);
+    try {
+      await accion();
+      setAviso({ tipo: "ok", texto: ok });
+      setElegido("");
+    } catch (err) {
+      setAviso({ tipo: "error", texto: mensajeError(err) });
+    } finally {
+      setOcupado(false);
+      asignados.recargar();
+    }
+  }
+
+  const nombre = (id: string) => {
+    const u = porId.get(id);
+    return u ? `${u.nombres} ${u.apellidos}` : "Usuario";
+  };
+
+  return (
+    <div className="space-y-3">
+      <h3 className="text-sm font-semibold text-tinta">Trabajadores del puesto {codigo}</h3>
+      {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+      {asignados.error && <Aviso tipo="error">{asignados.error}</Aviso>}
+      {asignados.cargando ? (
+        <Cargando texto="Cargando trabajadores…" />
+      ) : (asignados.datos ?? []).length === 0 ? (
+        <p className="text-sm text-tinta-suave">Nadie más opera en este puesto todavía.</p>
+      ) : (
+        <ul className="space-y-2">
+          {(asignados.datos ?? []).map((a) => (
+            <li key={a.usuarioId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 ring-1 ring-crema-200">
+              <span className="text-sm">
+                <span className="font-medium text-tinta">{nombre(a.usuarioId)}</span>{" "}
+                <span className="text-tinta-suave">{porId.get(a.usuarioId)?.email}</span>
+              </span>
+              <button type="button" className={claseBoton("secundario")} disabled={ocupado} onClick={() => void operar(() => retirarTrabajador(puestoId, a.usuarioId), `${nombre(a.usuarioId)} ya no opera en el puesto ${codigo}.`)}>
+                Retirar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {usuarios.datos && candidatos.length === 0 ? (
+        <p className="text-sm text-tinta-suave">
+          No hay cuentas de trabajador disponibles. Asigne el rol «Trabajador de puesto» en <Link href="/panel/usuarios" className="underline">Usuarios</Link>.
+        </p>
+      ) : (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (elegido) void operar(() => asignarTrabajador(puestoId, elegido), `${nombre(elegido)} ahora opera en el puesto ${codigo}.`);
+          }}
+        >
+          <div className="w-full max-w-sm">
+            <Seleccion etiqueta="Asignar trabajador" value={elegido} onChange={(e) => setElegido(e.target.value)} disabled={ocupado || !usuarios.datos}>
+              <option value="">Seleccione una cuenta</option>
+              {candidatos.map((u) => <option key={u.id} value={u.id}>{u.nombres} {u.apellidos} ({u.email})</option>)}
+            </Seleccion>
+          </div>
+          <button type="submit" className={claseBoton("primario")} disabled={ocupado || !elegido}>Asignar</button>
+        </form>
+      )}
+    </div>
   );
 }

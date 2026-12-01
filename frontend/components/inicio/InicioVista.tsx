@@ -80,7 +80,7 @@ export function InicioVista() {
         <div className={`${claseContenedor} pb-6 pt-4 sm:pb-8 sm:pt-8`}>
           <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)] lg:gap-10">
             <div className="min-w-0">
-              <h1 className="text-balance text-[1.7rem] font-extrabold leading-[1.12] tracking-tight sm:text-4xl xl:text-[2.6rem]">
+              <h1 className="text-balance text-[2rem] font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-[2.6rem] xl:text-[3.1rem]">
                 Compra productos frescos del mercado, en un solo lugar
               </h1>
               <p className="mt-2 max-w-lg text-[0.95rem] text-tinta-media sm:mt-3 sm:text-base">Encuentra frutas, verduras, carnes y más, directo de los puestos del mercado.</p>

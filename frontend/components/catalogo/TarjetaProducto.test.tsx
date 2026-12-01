@@ -30,6 +30,15 @@ describe("TarjetaProducto (spec 004, CA-CAT-04)", () => {
     expect(screen.getByText("Ideal para purés")).toBeInTheDocument();
   });
 
+  it("jerarquía: el nombre va antes que la descripción y el precio al final", () => {
+    render(<TarjetaProducto producto={producto()} />);
+    const nombre = screen.getByRole("heading", { name: "Papa amarilla" });
+    const descripcion = screen.getByText("Ideal para purés");
+    const precio = screen.getByText("S/ 4.50");
+    expect(nombre.compareDocumentPosition(descripcion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(descripcion.compareDocumentPosition(precio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("prefiere la presentación al extracto de la descripción y no inventa disponibilidad", () => {
     render(<TarjetaProducto producto={producto({ presentacion: "Saco de 5 kg" })} />);
     expect(screen.getByText("Saco de 5 kg")).toBeInTheDocument();
@@ -52,5 +61,19 @@ describe("TarjetaProducto (spec 004, CA-CAT-04)", () => {
   it("ImagenProducto conserva su firma (detalle, panel e imágenes la usan) (CA-CAT-12)", () => {
     render(<ImagenProducto url={null} alt="x" className="extra" />);
     expect(screen.getByRole("img", { name: "Sin imagen" })).toBeInTheDocument();
+  });
+
+  it("CA-E6-09 · disponible=false muestra «Agotado»; disponible=true no añade insignia", () => {
+    const { rerender } = render(<TarjetaProducto producto={producto({ disponible: false })} />);
+    expect(screen.getByText("Agotado")).toBeInTheDocument();
+    rerender(<TarjetaProducto producto={producto({ disponible: true })} />);
+    expect(screen.queryByText(/agotado|disponible|stock/i)).toBeNull();
+  });
+
+  it("rotula «Foto ilustrativa» solo las fotos de stock de demostración (/demo/productos/)", () => {
+    const { rerender } = render(<TarjetaProducto producto={producto({ imagenes: [{ url: "http://localhost:3002/demo/productos/papa.webp", textoAlternativo: "Papa (foto ilustrativa)", orden: 0 }] })} />);
+    expect(screen.getByText("Foto ilustrativa")).toBeInTheDocument();
+    rerender(<TarjetaProducto producto={producto()} />);
+    expect(screen.queryByText("Foto ilustrativa")).toBeNull();
   });
 });

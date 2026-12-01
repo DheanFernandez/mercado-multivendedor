@@ -129,7 +129,7 @@ export function CatalogoVista() {
         <div className="mx-auto w-full max-w-7xl px-4 pb-3 pt-4 sm:px-6 sm:pb-8 sm:pt-9">
           <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">Catálogo de productos</h1>
+              <h1 className="text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[2.4rem]">Catálogo de productos</h1>
               <p className="mt-1.5 hidden text-[0.95rem] text-tinta-suave sm:block">Productos frescos de los puestos del mercado, en un solo lugar.</p>
             </div>
             <form key={filtros.q ?? ""} role="search" onSubmit={buscar} className="relative w-full lg:max-w-xl">
@@ -181,7 +181,7 @@ export function CatalogoVista() {
           <section ref={resultados} aria-labelledby={idResultados} aria-busy={productos.cargando} className="min-w-0 scroll-mt-24">
             <div className="mb-4 flex items-center justify-between gap-3 sm:mb-5 sm:items-end">
               <div className="min-w-0 flex-1">
-                <h2 id={idResultados} className="line-clamp-2 text-base font-extrabold leading-tight tracking-tight sm:line-clamp-1 sm:text-2xl">
+                <h2 id={idResultados} className="line-clamp-2 text-base font-extrabold leading-tight tracking-[-0.015em] sm:line-clamp-1 sm:text-[1.6rem]">
                   {titulo}
                 </h2>
                 <p className="mt-0.5 text-sm text-tinta-suave" aria-live="polite">
@@ -208,7 +208,7 @@ export function CatalogoVista() {
                   id={idOrden}
                   value={filtros.orden}
                   onChange={(e) => aplicar({ orden: e.target.value as Orden })}
-                  className="h-11 w-[8.75rem] rounded-xl border-0 bg-crema-100 pl-4 pr-8 text-sm font-semibold text-tinta transition hover:bg-crema-200 focus:outline-none focus:ring-2 focus:ring-marca-600 sm:w-auto sm:pr-9"
+                  className="h-11 w-[9.75rem] rounded-xl border-0 bg-crema-100 pl-3 pr-7 text-sm font-semibold text-tinta transition hover:bg-crema-200 focus:outline-none focus:ring-2 focus:ring-marca-600 sm:w-auto sm:pr-9"
                 >
                   {ORDENES.map((o) => (
                     <option key={o.valor} value={o.valor}>

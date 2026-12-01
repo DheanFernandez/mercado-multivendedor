@@ -25,7 +25,7 @@ export function EncabezadoSeccion({ id, titulo, subtitulo, enlace }: { id?: stri
   return (
     <div className="mb-4 flex items-end justify-between gap-4 sm:mb-5">
       <div className="min-w-0">
-        <h2 id={id} className="text-xl font-extrabold tracking-tight text-tinta sm:text-2xl">
+        <h2 id={id} className="text-[1.35rem] font-extrabold leading-tight tracking-[-0.015em] text-tinta sm:text-[1.6rem]">
           {titulo}
         </h2>
         {subtitulo && <p className="mt-0.5 text-sm text-tinta-suave">{subtitulo}</p>}
@@ -72,7 +72,7 @@ export function PromoSecundaria({ puestos }: { puestos?: number }) {
       <div className="flex items-center gap-5">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-marca-700">Compra multivendedor</p>
-          <h2 id="promo-secundaria" className="mt-1 text-xl font-extrabold tracking-tight text-tinta sm:text-2xl">
+          <h2 id="promo-secundaria" className="mt-1 text-[1.35rem] font-extrabold leading-tight tracking-[-0.015em] text-tinta sm:text-[1.6rem]">
             Un solo carrito, varios puestos
           </h2>
           <p className="mt-1 max-w-md text-sm text-tinta-media">Agrega productos de distintos puestos y revisa el subtotal de cada uno antes de comprar.</p>

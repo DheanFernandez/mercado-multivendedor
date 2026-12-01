@@ -145,3 +145,37 @@ test.describe("comerciante", () => {
     expect(r.status()).toBe(403);
   });
 });
+
+test.describe("disponibilidad (spec 004, E6-B)", () => {
+  test("sin unidades disponibles el catálogo público muestra «Agotado» y no expone cantidades", async ({ page, request }) => {
+    const { firmarToken } = await import("./sesion");
+    const h = { Authorization: `Bearer ${firmarToken(AUTH_COMERCIANTE)}` };
+    const lista = await (await request.get(`${API}/api/v1/catalogo/productos?q=mandarina`)).json();
+    const mandarina = lista.datos[0];
+    expect(mandarina.disponible).toBe(true);
+    expect(JSON.stringify(lista)).not.toMatch(/stockFisico|stockReservado|stockDisponible/);
+    const inv = await (await request.get(`${API}/api/v1/inventario/productos/${mandarina.id}`, { headers: h })).json();
+    const disponibles: number = inv.stockDisponible;
+    expect(disponibles).toBeGreaterThan(0);
+    await request.post(`${API}/api/v1/inventario/productos/${mandarina.id}/movimientos`, { headers: h, data: { tipo: "AJUSTE", cantidad: -disponibles, motivo: "Prueba automática: agotar" } });
+    try {
+      const detalle = await (await request.get(`${API}/api/v1/catalogo/productos/${mandarina.id}`)).json();
+      expect(detalle.disponible).toBe(false);
+      await page.goto("/catalogo?q=mandarina");
+      const tarjeta = page.locator("article").filter({ hasText: "Mandarina" });
+      await expect(tarjeta.getByText("Agotado", { exact: true }).first()).toBeVisible();
+      await expect(tarjeta.getByRole("button", { name: "Mandarina: agotado" })).toBeDisabled();
+      await tarjeta.getByRole("link").first().click();
+      await expect(page.getByRole("status").filter({ hasText: "Agotado." })).toBeVisible();
+    } finally {
+      await request.post(`${API}/api/v1/inventario/productos/${mandarina.id}/movimientos`, { headers: h, data: { tipo: "AJUSTE", cantidad: disponibles, motivo: "Prueba automática: reponer" } });
+    }
+    expect((await (await request.get(`${API}/api/v1/catalogo/productos/${mandarina.id}`)).json()).disponible).toBe(true);
+  });
+});
+
+test("salud: la API y la base de datos responden (health check del despliegue)", async ({ request }) => {
+  const r = await request.get(`${API}/api/v1/salud`);
+  expect(r.status()).toBe(200);
+  expect(await r.json()).toMatchObject({ estado: "ok", baseDatos: "ok" });
+});

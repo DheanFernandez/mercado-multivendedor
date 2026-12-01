@@ -36,6 +36,14 @@ export interface Puesto {
   creadoEn?: string;
 }
 
+/** Usuario TRABAJADOR_PUESTO asignado a un puesto por la administración (inventario y lectura de productos). */
+export interface AsignacionTrabajador {
+  puestoId: string;
+  usuarioId: string;
+  asignadoPorId: string;
+  creadoEn: string;
+}
+
 export interface Pagina<T> {
   datos: T[];
   pagina: number;
@@ -57,6 +65,8 @@ export interface ProductoCatalogo {
   categoria: { id: string; nombre: string; slug: string };
   puesto: { id: string; codigo: string; nombre: string };
   imagenes: { url: string | null; textoAlternativo: string | null; orden: number }[];
+  /** Spec 004, E6-B: hay al menos una unidad disponible. Opcional: falta si el servidor no pudo consultarlo. Nunca hay cantidades. */
+  disponible?: boolean;
 }
 
 /** Producto en el panel del comerciante. */
@@ -70,7 +80,7 @@ export interface Producto {
   unidadVenta: string;
   presentacion: string | null;
   estado: EstadoPublicacion;
-  imagenes: { id: string; url: string | null; textoAlternativo: string | null; orden: number }[];
+  imagenes: { id: string; url: string | null; textoAlternativo: string | null; orden: number; procedencia?: "PROPIA" | "AUTORIZADA" | null }[];
   creadoEn: string;
 }
 
@@ -131,4 +141,57 @@ export interface MovimientoInventario {
   actorId: string | null;
   referencia: string | null;
   creadoEn: string;
+}
+
+// ───── Pedidos (recojo en el puesto y pago presencial; backend: modules/orders) ─────
+
+export type EstadoSubpedido = "ESPERANDO_PAGO" | "PAGO_APROBADO" | "EN_PREPARACION" | "LISTO_PARA_RETIRO" | "ENTREGADO" | "EXPIRADO" | "CANCELADO";
+export type EstadoGeneral = EstadoSubpedido | "MIXTO";
+/** COBRADO_EN_PUESTO solo cuando el puesto registró la entrega; antes, el pago está pendiente. */
+export type EstadoPago = "PENDIENTE_EN_PUESTO" | "COBRADO_EN_PUESTO" | "SIN_COBRO";
+
+export interface LineaPedido {
+  productoId: string;
+  nombre: string;
+  unidadVenta: string;
+  presentacion: string | null;
+  cantidad: number;
+  precioUnitario: string;
+  subtotal: string;
+}
+
+export interface Subpedido {
+  id: string;
+  puesto: { id: string; codigo: string; nombre: string };
+  estado: EstadoSubpedido;
+  pago: EstadoPago;
+  subtotal: string;
+  lineas: LineaPedido[];
+  historial: { estadoAnterior: EstadoSubpedido | null; estadoNuevo: EstadoSubpedido; origen: string; creadoEn: string }[];
+}
+
+export interface Pedido {
+  id: string;
+  codigo: string;
+  creadoEn: string;
+  recogerAntesDe: string;
+  estadoGeneral: EstadoGeneral;
+  modalidad: "RECOJO_EN_PUESTO";
+  metodoPago: "PRESENCIAL_AL_RECOGER";
+  total: string;
+  subpedidos: Subpedido[];
+}
+
+export interface ResumenPedido {
+  id: string;
+  codigo: string;
+  creadoEn: string;
+  estadoGeneral: EstadoGeneral;
+  total: string;
+  puestos: number;
+}
+
+/** Lo que recibe el puesto: solo su parte del pedido. */
+export interface SubpedidoRecibido extends Subpedido {
+  pedido: { id: string; codigo: string; creadoEn: string; recogerAntesDe: string; modalidad: string; metodoPago: string };
 }

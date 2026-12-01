@@ -1,11 +1,18 @@
 import type { ReactNode } from "react";
 import { ETIQUETA_ESTADO } from "@/lib/formato";
 
-export function Contenedor({ titulo, acciones, children }: { titulo: string; acciones?: ReactNode; children: ReactNode }) {
+/**
+ * Página interior. Escala tipográfica: título 1,75–2 rem con interlineado 1,1 y tracking negativo (los tamaños grandes lo
+ * necesitan); el subtítulo opcional, a 0,95 rem y como máximo 70 caracteres por línea.
+ */
+export function Contenedor({ titulo, descripcion, acciones, children }: { titulo: string; descripcion?: ReactNode; acciones?: ReactNode; children: ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight text-tinta">{titulo}</h1>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-7 sm:px-6 sm:pt-10 md:pb-14">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinta sm:text-[2rem]">{titulo}</h1>
+          {descripcion && <p className="mt-2 max-w-[70ch] text-[0.95rem] leading-relaxed text-tinta-media">{descripcion}</p>}
+        </div>
         {acciones && <div className="flex flex-wrap gap-2">{acciones}</div>}
       </div>
       {children}
@@ -37,7 +44,7 @@ export function Entrada({ etiqueta, ...resto }: React.InputHTMLAttributes<HTMLIn
 }
 
 export const claseBoton = (variante: "primario" | "secundario" | "peligro" = "primario") =>
-  `inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+  `inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition-[background-color,color,transform] duration-150 ease-[var(--ease-salida)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 motion-reduce:active:scale-100 ${
     variante === "primario"
       ? "bg-marca-600 text-white shadow-sm hover:bg-marca-700"
       : variante === "peligro"

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ComprarProducto } from "@/components/carrito/ComprarProducto";
-import { ImagenProducto } from "@/components/catalogo/TarjetaProducto";
+import { ImagenProducto, MarcadorCategoria, RotuloIlustrativa, esFotoIlustrativa } from "@/components/catalogo/TarjetaProducto";
 import { claseBoton } from "@/components/comun";
-import { IconoAlerta, IconoCategoria, IconoRecargar, IconoTienda } from "@/components/iconos";
+import { IconoAlerta, IconoRecargar, IconoTienda } from "@/components/iconos";
 import { TONOS } from "@/components/tienda/tonos";
 import { detalleCatalogo } from "@/lib/api";
 import { claveCategoria } from "@/lib/catalogo";
@@ -17,7 +17,7 @@ const claseContenedor = "mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-4 sm:px-6
 /**
  * Detalle de un producto publicado (spec 004; spec 002 para la compra). Foto (o marcador con el tono de la categoría),
  * nombre, precio y unidad, puesto con acceso a sus demás productos, compra y descripción. Solo datos de la API: no muestra
- * disponibilidad porque el contrato público del catálogo no la expone (decisión D4 pendiente).
+ * cantidades: si no hay unidades disponibles (spec 004, E6-B) se indica «Agotado» y no se ofrece la compra.
  */
 export function DetalleProducto({ id }: { id: string }) {
   const { datos: p, error, cargando, recargar } = useCarga(id, () => detalleCatalogo(id));
@@ -61,13 +61,13 @@ export function DetalleProducto({ id }: { id: string }) {
               Catálogo
             </Link>
           </li>
-          <li aria-hidden="true">/</li>
+          <li aria-hidden="true">›</li>
           <li>
             <Link href={`/catalogo?categoriaId=${p.categoria.id}`} className="rounded font-medium text-marca-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600">
               {p.categoria.nombre}
             </Link>
           </li>
-          <li aria-hidden="true">/</li>
+          <li aria-hidden="true">›</li>
           <li aria-current="page" className="min-w-0 truncate">
             {p.nombre}
           </li>
@@ -76,18 +76,12 @@ export function DetalleProducto({ id }: { id: string }) {
 
       <div className="grid gap-6 md:grid-cols-2 md:gap-10 lg:gap-14">
         <div className="min-w-0">
-          <div className={`aspect-[4/3] overflow-hidden rounded-3xl sm:aspect-square ${tono.fondo}`}>
+          <div className={`relative aspect-[4/3] overflow-hidden rounded-3xl sm:aspect-square ${tono.tinte}`}>
+            {esFotoIlustrativa(img?.url) && <RotuloIlustrativa className="absolute bottom-3 right-3 z-10 text-xs" />}
             <ImagenProducto
               url={img?.url}
               alt={img?.textoAlternativo ?? p.nombre}
-              marcador={
-                <span className="flex flex-col items-center gap-2">
-                  <IconoCategoria clave={clave} className={`h-20 w-20 opacity-80 sm:h-24 sm:w-24 ${tono.icono}`} />
-                  <span aria-hidden="true" className="text-sm font-medium text-tinta-suave">
-                    El puesto aún no publicó una foto
-                  </span>
-                </span>
-              }
+              marcador={<MarcadorCategoria clave={clave} detalle texto="El puesto aún no publicó una foto" />}
             />
           </div>
           {p.imagenes.length > 1 && (
@@ -110,7 +104,7 @@ export function DetalleProducto({ id }: { id: string }) {
         </div>
 
         <div className="min-w-0 md:pt-2">
-          <h1 className="text-balance text-[1.85rem] font-extrabold leading-tight tracking-tight text-tinta sm:text-4xl">{p.nombre}</h1>
+          <h1 className="text-balance text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.025em] text-tinta sm:text-[2.6rem]">{p.nombre}</h1>
           {p.presentacion && <p className="mt-1 text-tinta-media">Presentación: {p.presentacion}</p>}
           <p className="mt-4 text-3xl font-extrabold text-marca-700">
             {precioTexto(p.precio)} <span className="text-base font-medium text-tinta-suave">por {unidad}</span>
@@ -130,7 +124,7 @@ export function DetalleProducto({ id }: { id: string }) {
           </Link>
 
           <div className="mt-6">
-            <ComprarProducto productoId={p.id} />
+            <ComprarProducto productoId={p.id} agotado={p.disponible === false} />
           </div>
 
           <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-crema-200 pt-5 text-sm">

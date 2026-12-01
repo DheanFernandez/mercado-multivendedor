@@ -46,3 +46,8 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# Fotos de demostración (spec 004, E3; D1): solo locales, con su procedencia.json; nunca se versionan ni se despliegan.
+/public/demo/productos/*
+!/public/demo/productos/.gitkeep
+!/public/demo/productos/procedencia.json

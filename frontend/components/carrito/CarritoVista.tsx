@@ -32,7 +32,7 @@ function Marco({ children, subtitulo }: { children: ReactNode; subtitulo?: strin
             </li>
           </ol>
         </nav>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-tinta sm:text-3xl">Mi carrito</h1>
+        <h1 className="mt-2 text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinta sm:text-[2.25rem]">Mi carrito</h1>
         {subtitulo && <p className="mt-1 text-sm text-tinta-suave">{subtitulo}</p>}
         <div className="mt-6">{children}</div>
       </div>
@@ -65,7 +65,7 @@ function Grupo({ grupo, alCambiar }: { grupo: GrupoPuesto; alCambiar: (c: Carrit
   );
 }
 
-/** Resumen lateral (spec 004, CA-CAR-01 y CA-CAR-04): importes tal como los entrega la API; sin pedido ni pago (CA-F11). */
+/** Resumen lateral (spec 004, CA-CAR-01 y CA-CAR-04): importes tal como los entrega la API. El pedido se confirma en /checkout (recojo y pago presencial; sin cobros en línea). */
 function Resumen({ carrito }: { carrito: Carrito }) {
   const lineas = carrito.puestos.reduce((n, g) => n + g.items.length, 0);
   const varios = carrito.puestos.length > 1;
@@ -95,8 +95,18 @@ function Resumen({ carrito }: { carrito: Carrito }) {
           Total: <span className="text-2xl font-extrabold text-marca-700">{precioTexto(carrito.total)}</span>
         </p>
         <p className="rounded-xl bg-crema-100 px-3 py-2 text-xs text-tinta-media">
-          Importe estimado: los precios y la disponibilidad se confirman en cada consulta; el pedido y el pago se habilitarán más adelante.
+          Importe estimado: el precio y la disponibilidad se confirman al continuar. Recoge en cada puesto y paga ahí; no se cobra nada en línea.
         </p>
+        {carrito.requiereRevision ? (
+          <p className="text-xs font-medium text-red-700">Revise los productos marcados para continuar con el pedido.</p>
+        ) : (
+          <Link
+            href="/checkout"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-marca-600 px-4 font-bold text-white shadow-sm transition-[transform,background-color] duration-150 hover:bg-marca-700 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
+          >
+            Continuar con el pedido
+          </Link>
+        )}
         <Link href="/catalogo" className={`${claseBoton("secundario")} w-full`}>
           Seguir comprando
         </Link>
