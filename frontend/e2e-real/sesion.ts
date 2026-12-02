@@ -37,6 +37,6 @@ export async function iniciarSesion(contexto: BrowserContext, authId: string) {
     refresh_token: "local-sin-refresco",
     user: { id: authId, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
   };
-  await contexto.addCookies([{ name: "sb-127-auth-token", value: `base64-${b64url(JSON.stringify(sesion))}`, url: "http://localhost:3220" }]);
+  await contexto.addCookies([{ name: "sb-127-auth-token", value: `base64-${b64url(JSON.stringify(sesion))}`, url: process.env.E2E_FRONT ?? "http://localhost:3220" }]);
   return token;
 }

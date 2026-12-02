@@ -184,7 +184,7 @@ describe("CarritoVista · disponibilidad y errores (CA-F6, CA-F7)", () => {
     m.obtenerCarrito.mockResolvedValue(conProblemas());
     render(<CarritoVista />);
     const grupos = await screen.findAllByRole("region");
-    expect(within(grupos[0]!).getByText("Quedan 2")).toBeInTheDocument();
+    expect(within(grupos[0]!).getByText("Quedan 2 kg")).toBeInTheDocument();
     expect(within(grupos[1]!).getByRole("heading", { name: "Puesto no disponible" })).toBeInTheDocument();
     expect(within(grupos[1]!).getByText("Este producto ya no está disponible")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("requieren revisión");

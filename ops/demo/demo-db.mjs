@@ -101,6 +101,11 @@ async function iniciarApi({ url, puerto, frontend, imagenes = frontend, extra = 
     // Pedidos locales (recojo y pago presencial): reserva de 24 h y expiración de pedidos vencidos cada minuto.
     PEDIDOS_RESERVA_MINUTOS: process.env.PEDIDOS_RESERVA_MINUTOS ?? '1440',
     PEDIDOS_EXPIRACION_SEGUNDOS: process.env.PEDIDOS_EXPIRACION_SEGUNDOS ?? '60',
+    // Fotos que suben los comerciantes en desarrollo: disco local (backend/.almacen-local, fuera de Git) servido por la
+    // propia API en /almacen-local. Nunca Supabase Storage; la API lo prohíbe en producción.
+    NODE_ENV: 'development',
+    ALMACEN_LOCAL_DIR: join(backend, '.almacen-local'),
+    ALMACEN_LOCAL_URL: `http://localhost:${puerto}/almacen-local`,
     ...extra,
   };
   const registro = [];
@@ -113,12 +118,15 @@ async function iniciarApi({ url, puerto, frontend, imagenes = frontend, extra = 
     try {
       const r = await fetch(`${base}/api/v1/catalogo/productos?pagina=1&limite=50`);
       const cuerpo = await r.json();
-      // Identidad de la base: solo mercado_dev contiene los productos de demostración.
+      // La base la fija la URL (ya restringida a mercado_dev local) que se pasa por entorno al proceso hijo. La comprobación del
+      // catálogo solo detecta una API que no responde bien. Ya NO exige productos de demostración: mercado_dev puede contener
+      // solo productos reales del comerciante (las cuentas y puestos de demostración pueden estar desactivados).
       const ids = (cuerpo.datos ?? []).map((p) => p.id);
-      if (r.status !== 200 || ids.length === 0 || !ids.every((id) => id.startsWith(PREFIJO_ID))) {
+      if (r.status !== 200 || !Array.isArray(cuerpo.datos)) {
         hijo.kill();
-        throw new Error(`ABORTADO: la API no sirve los datos de mercado_dev (HTTP ${r.status}, ${ids.length} productos). ¿Ejecutó «npm run db:dev:seed»?`);
+        throw new Error(`ABORTADO: la API no respondió el catálogo como se esperaba (HTTP ${r.status}).`);
       }
+      if (!ids.some((id) => id.startsWith(PREFIJO_ID))) console.log('Aviso: el catálogo no muestra productos de demostración (¿desactivados?). Se continúa: la base es mercado_dev local.');
       return { hijo, base, total: cuerpo.total };
     } catch (e) {
       if (e instanceof Error && e.message.startsWith('ABORTADO')) throw e;

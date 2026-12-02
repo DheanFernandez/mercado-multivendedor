@@ -1,0 +1,56 @@
+# Blueprint de Render para la API de STAGING (opcional, recomendado antes de abrir la plataforma al público). PREPARADO, NO
+# APLICADO. Se usa con «New → Blueprint» indicando este archivo (no el render.yaml de producción).
+#
+# Staging replica producción para ensayar cada cambio de `develop` antes de llegar a `main`:
+# - Despliega la rama `develop` cuando pasa el CI.
+# - Usa un proyecto de Supabase DISTINTO al de producción (base, Auth y Storage propios). NUNCA la base de producción ni
+#   mercado_dev: aquí se pueden crear datos de prueba y se pueden borrar.
+# - Es el destino de los Preview de Vercel (NEXT_PUBLIC_API_URL del entorno Preview apunta aquí).
+# - Los pagos de Mercado Pago, cuando la integración esté cerrada y autorizada, se probarán SOLO aquí, con credenciales de
+#   PRUEBA (sandbox) y MERCADOPAGO_PRUEBA_EN_PRODUCCION=si (la API exige ese reconocimiento porque NODE_ENV=production).
+services:
+  - type: web
+    name: mercado-api-staging
+    runtime: node
+    rootDir: backend
+    branch: develop
+    plan: starter
+    region: virginia
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL # pooler de transacciones del proyecto de Supabase de STAGING, con ?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "5"
+      - key: SUPABASE_URL # proyecto de STAGING
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: productos
+      - key: FRONTEND_URL # origen https del frontend de staging en Vercel (alias estable de la rama develop)
+        sync: false
+      - key: PEDIDOS_RESERVA_MINUTOS
+        sync: false
+      - key: PEDIDOS_EXPIRACION_SEGUNDOS
+        value: "60"
+      # Mercado Pago (PRUEBA). NO activar hasta que la integración de pagos esté terminada, revisada y autorizada:
+      # - key: MERCADOPAGO_ENTORNO
+      #   value: prueba
+      # - key: MERCADOPAGO_PRUEBA_EN_PRODUCCION
+      #   value: "si"
+      # - key: MERCADOPAGO_ACCESS_TOKEN # SECRETO: credenciales de PRUEBA de la aplicación de Mercado Pago, nunca de producción
+      #   sync: false
+      # - key: MERCADOPAGO_WEBHOOK_SECRET # SECRETO
+      #   sync: false
+      # - key: MERCADOPAGO_NOTIFICACION_URL # https://<esta-api>/api/v1/pagos/webhooks/mercado-pago
+      #   sync: false

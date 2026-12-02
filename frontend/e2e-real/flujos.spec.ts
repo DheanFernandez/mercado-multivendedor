@@ -8,20 +8,26 @@ import { AUTH_CLIENTE, AUTH_COMERCIANTE, iniciarSesion } from "./sesion";
 const API = "http://localhost:3120";
 
 test.describe("visitante", () => {
-  test("inicio con datos reales, carrusel fotográfico automático y búsqueda", async ({ page }) => {
+  test("inicio con datos reales, carrusel con video sin sonido, avance automático, pausa y búsqueda", async ({ page }) => {
     await page.goto("/");
     const carrusel = page.getByRole("region", { name: "Mensajes del mercado" });
-    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Productos frescos del día");
-    await expect(carrusel.getByRole("img", { name: /papas nativas/i })).toBeVisible();
-    await expect(carrusel.getByRole("link", { name: "Cathetovar, CC BY 4.0" })).toHaveAttribute("href", /commons\.wikimedia\.org/);
-    // Avanza solo (5,5 s) sin interacción.
+    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Frescura del mercado");
+    await expect(carrusel.getByRole("link", { name: "USDAgov, Dominio público" })).toHaveAttribute("href", /commons\.wikimedia\.org/);
+    // El primer mensaje es un video real: reproduciéndose y SIN sonido.
     await page.mouse.move(0, 0);
-    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Compra directo de los puestos", { timeout: 9_000 });
-    // «Pausar» detiene el avance.
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return !!v && !v.paused && v.currentTime > 0.5;
+    }, null, { timeout: 20_000 });
+    expect(await page.evaluate(() => (document.querySelector("video") as HTMLVideoElement).muted)).toBe(true);
+    // Al terminar el video (8 s) avanza solo, con fundido, al siguiente mensaje.
+    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Comerciantes locales", { timeout: 15_000 });
+    // «Pausar» detiene el avance (y el video).
     await carrusel.getByRole("button", { name: "Pausar el carrusel" }).click();
     await page.mouse.move(0, 0);
-    await page.waitForTimeout(6_500);
-    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Compra directo de los puestos");
+    await page.waitForTimeout(3_000);
+    await expect(carrusel.getByRole("heading", { level: 2 })).toHaveText("Comerciantes locales");
+    expect(await page.evaluate(() => (document.querySelector("video") as HTMLVideoElement | null)?.paused ?? true)).toBe(true);
 
     await expect(page.getByRole("region", { name: "Novedades del mercado" }).getByRole("heading", { name: "Palta fuerte" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Ingresar para agregar Palta fuerte al carrito" })).toHaveAttribute("href", "/login");
@@ -43,7 +49,8 @@ test.describe("visitante", () => {
     await expect(page.locator("article h3").first()).toHaveText("Plátano de seda");
     await page.getByRole("link", { name: /Mango Kent/ }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Mango Kent" })).toBeVisible();
-    await expect(page.getByText("S/ 6.00 por kilogramo")).toBeVisible();
+    // Precio y unidad van en elementos distintos: se comprueba el conjunto sin depender del espacio entre ellos.
+    await expect(page.locator("p", { hasText: /S\/ 6\.00\s*por kilogramo/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Frutería La Cosecha/ })).toHaveAttribute("href", /puestoId=/);
     await expect(page.getByRole("link", { name: "Ingresar para comprar" })).toBeVisible();
   });
@@ -109,29 +116,29 @@ test.describe("comerciante", () => {
     await page.goto("/panel/productos");
     await expect(page.getByRole("heading", { level: 1, name: "Mis productos" })).toBeVisible();
     const fila = page.getByRole("listitem").filter({ hasText: "Palta fuerte" });
-    await expect(fila).toContainText(/\d+ disponibles/);
-    await fila.getByRole("link", { name: "Editar e inventario" }).click();
+    await expect(fila).toContainText(/[\d.]+ kg disponibles/);
+    await fila.getByRole("link", { name: "Editar y existencias" }).click();
 
     const inventario = page.getByRole("region", { name: "Inventario" });
-    const disponible = inventario.locator("dt", { hasText: "Disponible" }).locator("xpath=following-sibling::dd[1]");
-    await expect(disponible).toHaveText(/^\d+$/);
-    const antes = Number(await disponible.textContent());
+    const disponible = inventario.getByTestId("existencias-Disponible");
+    await expect(disponible).toHaveText(/^[\d.]+ kg$/);
+    const antes = Number((await disponible.textContent())!.replace(" kg", ""));
 
-    await inventario.getByLabel("Tipo de movimiento").selectOption("INGRESO");
-    await inventario.getByLabel("Cantidad", { exact: true }).fill("5");
-    await inventario.getByRole("button", { name: "Registrar movimiento" }).click();
-    await expect(inventario.getByRole("status").filter({ hasText: "Movimiento registrado" })).toContainText(`Disponible ahora: ${antes + 5}.`);
-    await expect(disponible).toHaveText(String(antes + 5));
+    // «Agregar mercadería nueva» es la operación inicial: no hace falta elegir «Devolución».
+    await inventario.getByLabel("Cantidad en kg").fill("5");
+    await inventario.getByRole("button", { name: "Registrar ingreso" }).click();
+    await expect(inventario.getByRole("status").filter({ hasText: "Disponible ahora" })).toContainText(`Disponible ahora: ${antes + 5} kg.`);
+    await expect(disponible).toHaveText(`${antes + 5} kg`);
 
-    // Un ajuste sin motivo se rechaza antes de enviarse.
+    // Una corrección sin motivo se rechaza antes de enviarse.
     await inventario.getByLabel("Tipo de movimiento").selectOption("AJUSTE");
-    await inventario.getByLabel("Cantidad", { exact: true }).fill("-5");
-    await inventario.getByRole("button", { name: "Registrar movimiento" }).click();
-    await expect(inventario.getByRole("alert")).toHaveText("Un ajuste requiere indicar el motivo.");
+    await inventario.getByLabel("Cantidad en kg").fill("5");
+    await inventario.getByRole("button", { name: "Registrar corrección" }).click();
+    await expect(inventario.getByRole("alert")).toHaveText("Una corrección requiere indicar el motivo.");
     await inventario.getByLabel(/Motivo/).fill("Reversión de la prueba automática");
-    await inventario.getByRole("button", { name: "Registrar movimiento" }).click();
-    await expect(disponible).toHaveText(String(antes));
-    await expect(inventario.getByRole("listitem").first()).toContainText("Ajuste");
+    await inventario.getByRole("button", { name: "Registrar corrección" }).click();
+    await expect(disponible).toHaveText(`${antes} kg`);
+    await expect(inventario.getByRole("listitem").first()).toContainText("Corrección de existencias");
   });
 
   test("el servidor impide modificar el inventario de otro puesto (403)", async ({ request }) => {

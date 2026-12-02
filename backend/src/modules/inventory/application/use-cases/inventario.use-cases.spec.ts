@@ -94,6 +94,46 @@ describe('RegistrarMovimientoStock (RF12, RF13)', () => {
   });
 });
 
+describe('cantidades por unidad de venta', () => {
+  const KG = id(111);
+  const MANOJO = id(112);
+  const UNIDAD = id(113);
+  beforeEach(() => {
+    prop.productos.set(KG, { puestoId: id(201), usuarioIdTitular: A.id, unidadVenta: 'KILOGRAMO' });
+    prop.productos.set(MANOJO, { puestoId: id(201), usuarioIdTitular: A.id, unidadVenta: 'MANOJO' });
+    prop.productos.set(UNIDAD, { puestoId: id(201), usuarioIdTitular: A.id, unidadVenta: 'UNIDAD' });
+  });
+  it('Palta fuerte (kg): 40 kg en el puesto, 4.5 reservados y 35.5 disponibles', async () => {
+    await registrar.ejecutar(KG, { tipo: 'INGRESO', cantidad: 40 }, A);
+    await reservar.ejecutar({ claveOperacion: 'p-1', items: [{ productoId: KG, cantidad: 4.5 }], expiraEn: futuro() });
+    expect(await new ConsultarInventarioProducto(inv, prop).ejecutar(KG, A)).toMatchObject({ unidadVenta: 'KILOGRAMO', stockFisico: 40, stockReservado: 4.5, stockDisponible: 35.5 });
+  });
+  it('kilogramo admite 0.25, 0.5, 1, 1.75 y 10.5 y suma exacto', async () => {
+    let total = 0;
+    for (const c of [0.25, 0.5, 1, 1.75, 10.5]) {
+      const r = await registrar.ejecutar(KG, { tipo: 'INGRESO', cantidad: c }, A);
+      total = Math.round((total + c) * 1000) / 1000;
+      expect(r.stockFisico).toBe(total);
+    }
+    expect(total).toBe(14);
+  });
+  it('manojo y unidad no admiten fracciones (ni en ingreso, devolución o ajuste) pero sí enteros', async () => {
+    for (const pid of [MANOJO, UNIDAD]) {
+      for (const tipo of ['INGRESO', 'DEVOLUCION', 'AJUSTE'] as const) {
+        await expect(registrar.ejecutar(pid, { tipo, cantidad: 1.5, motivo: 'x' }, A), `${pid} ${tipo}`).rejects.toThrow(/unidades completas/);
+      }
+      expect((await registrar.ejecutar(pid, { tipo: 'INGRESO', cantidad: 25 }, A)).stockFisico).toBe(25);
+    }
+    await reservar.ejecutar({ claveOperacion: 'm-1', items: [{ productoId: MANOJO, cantidad: 5 }], expiraEn: futuro() });
+    expect(await new ConsultarInventarioProducto(inv, prop).ejecutar(MANOJO, A)).toMatchObject({ unidadVenta: 'MANOJO', stockFisico: 25, stockReservado: 5, stockDisponible: 20 });
+  });
+  it('rechaza más de 3 decimales y cantidades que no son números', async () => {
+    for (const c of [0.0005, 10.5555, '10.5', NaN]) {
+      await expect(registrar.ejecutar(KG, { tipo: 'INGRESO', cantidad: c }, A), String(c)).rejects.toBeInstanceOf(ErrorDeValidacion);
+    }
+  });
+});
+
 describe('Consultas (RF14, HU15)', () => {
   it('el titular y el administrador consultan; B y el cliente no', async () => {
     const c = new ConsultarInventarioProducto(inv, prop);

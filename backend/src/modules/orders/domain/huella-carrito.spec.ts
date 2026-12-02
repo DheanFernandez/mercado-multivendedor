@@ -11,6 +11,8 @@ describe('huellaCarrito (trazabilidad, DE-5)', () => {
     expect(huellaCarrito([{ productoId: A, cantidad: 2 }, { productoId: B, cantidad: 3 }])).toBe('8c95a242b9b55c1f977c865b2a72ec75ffa1d8578ba9750fc4145b802e613889');
     expect(huellaCarrito([{ productoId: 'a', cantidad: 1 }])).toBe('2b2c40a6706d9e5f320d553628313833e3668d8b0c8f5b0a25a2ca7d926df6d4');
     expect(huellaCarrito([{ productoId: A, cantidad: 1 }])).toMatch(/^[0-9a-f]{64}$/);
+    // Con kilogramos: la cantidad decimal exacta forma parte de la huella.
+    expect(huellaCarrito([{ productoId: A, cantidad: 10.5 }])).not.toBe(huellaCarrito([{ productoId: A, cantidad: 10 }]));
   });
 
   it('el orden de entrada no cambia la huella (orden estable por producto)', () => {
@@ -45,7 +47,7 @@ describe('huellaCarrito (trazabilidad, DE-5)', () => {
     ['producto repetido', [{ productoId: A, cantidad: 1 }, { productoId: A, cantidad: 2 }]],
     ['producto vacío', [{ productoId: '', cantidad: 1 }]],
     ['cantidad cero', [{ productoId: A, cantidad: 0 }]],
-    ['cantidad decimal', [{ productoId: A, cantidad: 1.5 }]],
+    ['cantidad con más de 3 decimales', [{ productoId: A, cantidad: 1.0005 }]],
     ['producto con separador', [{ productoId: 'a|b', cantidad: 1 }]],
     ['producto con dos puntos', [{ productoId: 'a:b', cantidad: 1 }]],
   ])('rechaza %s', (_n, l) => {

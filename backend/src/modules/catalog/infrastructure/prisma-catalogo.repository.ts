@@ -28,7 +28,7 @@ const aLectura = (f: Fila): ProductoCatalogo => ({
   presentacion: f.presentacion,
   categoria: f.categoria,
   puesto: f.puesto,
-  imagenes: f.imagenes.map((i) => ({ ruta: i.ruta, textoAlternativo: i.textoAlternativo, orden: i.orden })),
+  imagenes: f.imagenes.map((i) => ({ ruta: i.ruta, textoAlternativo: i.textoAlternativo, orden: i.orden, ilustrativa: i.procedencia === 'ILUSTRATIVA' })),
 });
 
 const centimos = (c: number) => new Prisma.Decimal(c).div(100);
@@ -39,6 +39,7 @@ export class PrismaCatalogoRepository implements CatalogoRepository, CatalogoDet
 
   async buscar(f: FiltroCatalogo) {
     const and: Prisma.ProductoWhereInput[] = [VISIBLE];
+    if (f.soloOfertas) and.push({ promocion: { is: { activa: true, OR: [{ vigenteHasta: null }, { vigenteHasta: { gt: new Date() } }] } } });
     if (f.categoriaId) and.push({ categoriaId: f.categoriaId });
     if (f.puestoId) and.push({ puestoId: f.puestoId });
     if (f.texto) {

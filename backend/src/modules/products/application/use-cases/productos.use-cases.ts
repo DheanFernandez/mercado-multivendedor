@@ -9,6 +9,7 @@ import {
   PuestoNoEncontradoError,
   PuestoNoOperativoError,
 } from '../../domain/errors.js';
+import { indicioDeImagenSintetica } from '../../domain/origen-sintetico.js';
 import { type DatosProducto, type EstadoPublicacion, Producto, type TipoProcedencia } from '../../domain/producto.entity.js';
 import { esUuid } from '../../../../shared/application/paginacion.js';
 import { paginar, type Pagina } from '../../../../shared/application/paginacion.js';
@@ -86,7 +87,11 @@ export class ActualizarProducto {
 
 export type AccionEstado = 'PUBLICAR' | 'DESACTIVAR';
 
-/** Publicar exige puesto y comerciante activos y categoría activa. Desactivar retira el producto del catálogo. */
+/**
+ * Publicar exige puesto y comerciante activos y categoría activa. Desactivar retira el producto del catálogo.
+ * El ADMINISTRADOR solo puede RETIRAR (desactivar) cualquier producto: es la moderación del mostrador. No publica ni edita, y
+ * no borra: los productos con pedidos conservan su historial (las líneas de pedido los referencian).
+ */
 export class CambiarEstadoProducto {
   constructor(
     private readonly productos: ProductoRepository,
@@ -95,6 +100,7 @@ export class CambiarEstadoProducto {
   ) {}
 
   async ejecutar(id: string, accion: AccionEstado, actor: Actor): Promise<Producto> {
+    if (esAdministrador(actor)) return this.retirarComoAdministrador(id, accion);
     // Primero se autoriza (rol y propiedad) y después se valida la entrada: quien no es titular recibe siempre 403.
     const { producto, puesto } = await cargarPropio(id, actor, this.productos, this.puestos);
     if (accion !== 'PUBLICAR' && accion !== 'DESACTIVAR') throw new ErrorDeValidacion('La acción debe ser PUBLICAR o DESACTIVAR.');
@@ -105,6 +111,17 @@ export class CambiarEstadoProducto {
     } else {
       producto.desactivar();
     }
+    await this.productos.guardar(producto);
+    return producto;
+  }
+
+  private async retirarComoAdministrador(id: string, accion: AccionEstado): Promise<Producto> {
+    // Se autoriza antes de validar la entrada (como para el resto de actores): cualquier acción distinta de DESACTIVAR es 403.
+    if (accion !== 'DESACTIVAR') throw new ErrorProhibido('El administrador solo puede retirar productos del catálogo; publicarlos le corresponde al comerciante titular.');
+    if (!esUuid(id)) throw new ProductoNoEncontradoError();
+    const producto = await this.productos.buscarPorId(id);
+    if (!producto) throw new ProductoNoEncontradoError();
+    producto.desactivar(); // si ya estaba desactivado: transición inválida (409)
     await this.productos.guardar(producto);
     return producto;
   }
@@ -160,14 +177,14 @@ export class ListarProductosGestion {
   }
 }
 
-/** API entre módulos (la usa Inventario): a qué puesto pertenece un producto. No autoriza; quien llama debe hacerlo. */
+/** API entre módulos (la usa Inventario): a qué puesto pertenece un producto y en qué unidad se vende. No autoriza; quien llama debe hacerlo. */
 export class ObtenerPuestoDeProducto {
   constructor(private readonly productos: ProductoRepository) {}
 
-  async ejecutar(productoId: string): Promise<{ productoId: string; puestoId: string } | null> {
+  async ejecutar(productoId: string): Promise<{ productoId: string; puestoId: string; unidadVenta: string; nombre: string; precioCentimos: number } | null> {
     if (!esUuid(productoId)) return null;
     const p = await this.productos.buscarPorId(productoId);
-    return p ? { productoId: p.id, puestoId: p.puestoId } : null;
+    return p ? { productoId: p.id, puestoId: p.puestoId, unidadVenta: p.unidadVenta, nombre: p.nombre, precioCentimos: p.precio.centimos } : null;
   }
 }
 
@@ -209,7 +226,7 @@ export interface ArchivoImagen {
   contenido: Buffer;
   tipoMime: string;
   textoAlternativo?: string | null;
-  /** Declaración del comerciante (spec 007, CA-UI-13): PROPIA o AUTORIZADA. */
+  /** Declaración del comerciante (spec 007, CA-UI-13): PROPIA, AUTORIZADA o ILUSTRATIVA (imagen generada con IA o ilustrativa). */
   procedencia?: unknown;
   /** Quién autorizó y en qué condiciones (obligatorio para AUTORIZADA). */
   detalleProcedencia?: unknown;
@@ -217,17 +234,23 @@ export interface ArchivoImagen {
   confirmacion?: unknown;
 }
 
-const PROCEDENCIAS: readonly TipoProcedencia[] = ['PROPIA', 'AUTORIZADA'];
+const PROCEDENCIAS: readonly TipoProcedencia[] = ['PROPIA', 'AUTORIZADA', 'ILUSTRATIVA'];
 
-/** Valida la declaración de procedencia. Las fotos ilustrativas o de terceros sin permiso no se admiten. */
-function declaracion(archivo: ArchivoImagen): { tipo: TipoProcedencia; detalle: string | null } {
+/**
+ * Valida la declaración de procedencia. Las fotos de terceros sin permiso no se admiten, y una imagen que lleva marcas de haber
+ * sido generada con IA solo puede registrarse como ILUSTRATIVA: nunca como fotografía propia o autorizada.
+ */
+function declaracion(archivo: ArchivoImagen, contenido: Buffer): { tipo: TipoProcedencia; detalle: string | null } {
   if (archivo.confirmacion !== true && archivo.confirmacion !== 'true') {
-    throw new ErrorDeValidacion('Confirme que la fotografía es suya o que tiene autorización para publicarla.');
+    throw new ErrorDeValidacion('Confirme que tiene derecho a publicar la imagen.');
   }
   if (typeof archivo.procedencia !== 'string' || !PROCEDENCIAS.includes(archivo.procedencia as TipoProcedencia)) {
-    throw new ErrorDeValidacion('Indique la procedencia de la fotografía: PROPIA o AUTORIZADA.');
+    throw new ErrorDeValidacion('Indique la procedencia de la imagen: PROPIA, AUTORIZADA o ILUSTRATIVA.');
   }
   const tipo = archivo.procedencia as TipoProcedencia;
+  if (tipo !== 'ILUSTRATIVA' && indicioDeImagenSintetica(contenido)) {
+    throw new ErrorDeValidacion('La imagen contiene marcas de haber sido generada con inteligencia artificial. Regístrela como «imagen ilustrativa»: no puede presentarse como fotografía propia ni autorizada.');
+  }
   const bruto = archivo.detalleProcedencia;
   if (bruto !== undefined && bruto !== null && typeof bruto !== 'string') throw new ErrorDeValidacion('El detalle de la procedencia debe ser texto.');
   const detalle = typeof bruto === 'string' ? bruto.trim() : '';
@@ -252,7 +275,7 @@ export class SubirImagenProducto {
     }
     // El tipo declarado por el cliente no basta: se verifica la firma real del archivo.
     if (!tipo.firma(archivo.contenido)) throw new ErrorDeValidacion('El contenido no coincide con el tipo de imagen indicado.');
-    const { tipo: tipoProcedencia, detalle } = declaracion(archivo);
+    const { tipo: tipoProcedencia, detalle } = declaracion(archivo, archivo.contenido);
 
     // Ruta generada por el servidor bajo la carpeta del producto: un comerciante nunca elige ni reutiliza la ruta de otro.
     const imagenId = randomUUID();

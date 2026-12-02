@@ -21,17 +21,17 @@ describe('Documento OpenAPI (spec 005)', () => {
     expect(validado.info.version).toBeTruthy();
   });
 
-  it('documenta exactamente 52 operaciones: la raíz y 51 bajo /api/v1, sin identificadores repetidos', () => {
-    expect(operaciones).toHaveLength(52);
-    expect(OPERACIONES).toHaveLength(52);
+  it('documenta exactamente 63 operaciones: la raíz y 62 bajo /api/v1, sin identificadores repetidos', () => {
+    expect(operaciones).toHaveLength(63); // + 7 de pagos en línea (2026-12-02)
+    expect(OPERACIONES).toHaveLength(63);
     expect(operaciones.filter((o) => o.ruta === '/')).toHaveLength(1);
-    expect(operaciones.filter((o) => o.ruta.startsWith('/api/v1/'))).toHaveLength(51);
+    expect(operaciones.filter((o) => o.ruta.startsWith('/api/v1/'))).toHaveLength(62);
     const ids = operaciones.map((o) => o.op.operationId);
-    expect(new Set(ids).size).toBe(52);
+    expect(new Set(ids).size).toBe(63);
     expect(operaciones.some((o) => o.ruta.includes('docs'))).toBe(false); // las rutas de Swagger no son funcionales (A1)
   });
 
-  it('declara el esquema Bearer y solo las 7 rutas públicas quedan sin seguridad', () => {
+  it('declara el esquema Bearer y solo las 9 rutas públicas quedan sin seguridad', () => {
     expect(documento.components?.securitySchemes?.['bearerAuth']).toMatchObject({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' });
     const publicas = operaciones.filter((o) => o.op.security?.length === 0).map((o) => `${o.metodo.toUpperCase()} ${o.ruta}`).sort();
     expect(publicas).toEqual([
@@ -39,9 +39,11 @@ describe('Documento OpenAPI (spec 005)', () => {
       'GET /api/v1/catalogo/productos',
       'GET /api/v1/catalogo/productos/{id}',
       'GET /api/v1/categorias',
+      'GET /api/v1/pagos/disponibilidad',
       'GET /api/v1/puestos/publicos',
       'GET /api/v1/salud',
       'POST /api/v1/auth/registro',
+      'POST /api/v1/pagos/webhooks/mercado-pago', // sin sesión, pero con firma HMAC obligatoria
     ]);
     for (const o of operaciones.filter((x) => !publicas.includes(`${x.metodo.toUpperCase()} ${x.ruta}`))) {
       expect(o.op.security, `${o.metodo} ${o.ruta}`).toEqual([{ bearerAuth: [] }]);
@@ -103,11 +105,19 @@ describe('Documento OpenAPI (spec 005)', () => {
     expect(respuestas).not.toMatch(/"contrasena"/); // la contraseña nunca está en un esquema de salida
   });
 
-  it('declara que el contrato no es exhaustivo (CA-OAS-11), que hay Pedidos y que no hay rutas de Pagos', () => {
+  it('declara que el contrato no es exhaustivo (CA-OAS-11), que hay Pedidos y que los Pagos en línea son solo de PRUEBA', () => {
     expect(documento.info.description).toMatch(/no es exhaustivo/);
-    expect(documento.info.description).toMatch(/No hay rutas de Pagos/);
+    expect(documento.info.description).toMatch(/solo en entorno de PRUEBA/);
     expect(Object.keys(documento.paths).some((p) => /pedido/i.test(p))).toBe(true);
-    expect(Object.keys(documento.paths).some((p) => /pago/i.test(p))).toBe(false);
+    // Las únicas rutas de pagos son las de ADR-005 (Mercado Pago); ninguna permite marcar un pedido como pagado a mano.
+    expect(Object.keys(documento.paths).filter((p) => /pago/i.test(p)).sort()).toEqual([
+      '/api/v1/admin/pagos',
+      '/api/v1/admin/pagos/conciliacion',
+      '/api/v1/pagos/disponibilidad',
+      '/api/v1/pagos/webhooks/mercado-pago',
+      '/api/v1/pedidos/{id}/pago-en-linea',
+      '/api/v1/pedidos/{id}/pago-en-linea/verificacion',
+    ]);
   });
 
   it('CA-OAS-09 · openapi/openapi.json versionado es idéntico al documento generado y la generación es determinista', () => {

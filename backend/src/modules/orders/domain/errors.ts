@@ -59,3 +59,10 @@ export class PedidoNoCancelableError extends ErrorDeConflicto {
     super('Este pedido ya no se puede cancelar: los puestos lo están preparando o ya terminó.');
   }
 }
+
+/** El puesto intenta preparar un pedido cuyo pago en línea aún no confirma la pasarela (ADR-005 §5.4). */
+export class PagoEnLineaEnCursoError extends ErrorDeConflicto {
+  constructor() {
+    super('El pedido espera la confirmación del pago en línea: podrá prepararlo cuando el pago esté aprobado.');
+  }
+}

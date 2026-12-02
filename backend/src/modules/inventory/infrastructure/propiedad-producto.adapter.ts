@@ -18,7 +18,7 @@ export class PropiedadProductoAdapter implements PropiedadProductoPort {
     if (!producto) return null;
     const puesto = await this.obtenerPuesto.ejecutar(producto.puestoId);
     return puesto
-      ? { productoId: producto.productoId, puestoId: puesto.id, usuarioIdTitular: puesto.usuarioIdTitular, usuarioIdsTrabajadores: puesto.usuarioIdsTrabajadores }
+      ? { productoId: producto.productoId, puestoId: puesto.id, unidadVenta: producto.unidadVenta, usuarioIdTitular: puesto.usuarioIdTitular, usuarioIdsTrabajadores: puesto.usuarioIdsTrabajadores }
       : null;
   }
 

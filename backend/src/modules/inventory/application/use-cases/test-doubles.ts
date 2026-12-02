@@ -35,6 +35,7 @@ export class InventarioEnMemoria implements InventarioRepository {
   }
 
   async obtener(productoId: string) { const f = this.filas.get(productoId); return f ? this.vista(f) : null; }
+  async disponiblesEnTransaccion(productoIds: readonly string[]) { return new Map(productoIds.filter((id) => this.filas.has(id)).map((id) => [id, this.filas.get(id)!.stock.disponible] as const)); }
   async listar(q: { puestoIds?: string[]; puestoId?: string; limite: number; desplazamiento: number }) {
     const todos = [...this.filas.values()].filter((f) => (!q.puestoId || f.puestoId === q.puestoId) && (!q.puestoIds || q.puestoIds.includes(f.puestoId)));
     return { items: todos.slice(q.desplazamiento, q.desplazamiento + q.limite).map((f) => this.vista(f)), total: todos.length };
@@ -110,8 +111,8 @@ export class InventarioEnMemoria implements InventarioRepository {
 
 export class PropiedadEnMemoria implements PropiedadProductoPort {
   /** productoId → puesto y titular */
-  readonly productos = new Map<string, { puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] }>();
-  async productoConTitular(productoId: string) { const p = this.productos.get(productoId); return p ? { productoId, ...p } : null; }
+  readonly productos = new Map<string, { puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[]; unidadVenta?: string }>();
+  async productoConTitular(productoId: string) { const p = this.productos.get(productoId); return p ? { productoId, ...p, unidadVenta: p.unidadVenta ?? 'UNIDAD' } : null; }
   async idsPuestoDeTitular(usuarioId: string) { return [...new Set([...this.productos.values()].filter((p) => p.usuarioIdTitular === usuarioId).map((p) => p.puestoId))]; }
   async idsPuestoDeTrabajador(usuarioId: string) { return [...new Set([...this.productos.values()].filter((p) => (p.usuarioIdsTrabajadores ?? []).includes(usuarioId)).map((p) => p.puestoId))]; }
 }

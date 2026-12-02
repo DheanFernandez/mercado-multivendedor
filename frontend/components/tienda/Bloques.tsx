@@ -1,7 +1,8 @@
 import Form from "next/form";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconoLupa } from "@/components/iconos";
+import { type ComponentType } from "react";
+import { IconoCaja, IconoEscudo, IconoLupa, IconoTienda } from "@/components/iconos";
 
 /** Bloques visuales reutilizables de la tienda (spec 004, E4; CA-UI-04, CA-UI-08). Solo presentación. */
 
@@ -40,7 +41,7 @@ export function EncabezadoSeccion({ id, titulo, subtitulo, enlace }: { id?: stri
 }
 
 export const claseCampoBusqueda =
-  "h-12 w-full rounded-2xl border border-transparent bg-white pl-12 pr-28 text-[0.95rem] text-tinta shadow-[0_2px_10px_-4px_rgb(28_31_29/0.18)] transition placeholder:text-tinta-suave hover:border-marca-200 focus:border-marca-500 focus:outline-none focus:ring-4 focus:ring-marca-500/20 sm:h-14";
+  "h-12 w-full text-ellipsis rounded-2xl border border-transparent bg-white pl-12 pr-28 text-[0.95rem] text-tinta shadow-[0_2px_10px_-4px_rgb(28_31_29/0.18)] transition placeholder:text-tinta-suave hover:border-marca-200 focus:border-marca-500 focus:outline-none focus:ring-4 focus:ring-marca-500/20 sm:h-14";
 export const claseBotonBusqueda =
   "absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl bg-marca-600 px-4 py-2 text-sm font-bold text-white sm:right-2 sm:px-5 sm:py-2.5 transition hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2";
 
@@ -54,7 +55,7 @@ export function BuscadorPrincipal({ id = "buscador-principal", className = "" }:
         Buscar productos
       </label>
       <IconoLupa className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-tinta-suave" />
-      <input id={id} name="q" type="search" maxLength={100} autoComplete="off" placeholder="Busca papa, tomate, limón, queso…" className={claseCampoBusqueda} />
+      <input id={id} name="q" type="search" maxLength={100} autoComplete="off" placeholder="Busca papa, tomate, limón, palta…" className={claseCampoBusqueda} />
       <button type="submit" className={claseBotonBusqueda}>
         Buscar
       </button>
@@ -68,28 +69,62 @@ export function BuscadorPrincipal({ id = "buscador-principal", className = "" }:
  */
 export function PromoSecundaria({ puestos }: { puestos?: number }) {
   return (
-    <section aria-labelledby="promo-secundaria" className="rounded-3xl bg-marca-50 px-5 py-6 ring-1 ring-marca-100 sm:px-8 sm:py-7">
-      <div className="flex items-center gap-5">
+    <section
+      aria-labelledby="promo-secundaria"
+      className="relative isolate overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,var(--color-marca-800)_0%,var(--color-marca-700)_100%)] px-6 py-8 text-white shadow-flotante sm:px-10 sm:py-10"
+    >
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 -z-10 h-72 w-72 rounded-full bg-marca-500/30 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 -z-10 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+      <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-marca-700">Compra multivendedor</p>
-          <h2 id="promo-secundaria" className="mt-1 text-[1.35rem] font-extrabold leading-tight tracking-[-0.015em] text-tinta sm:text-[1.6rem]">
+          <p className="text-sm font-semibold text-marca-200">Compra multivendedor</p>
+          <h2 id="promo-secundaria" className="mt-1 text-balance text-[1.5rem] font-extrabold leading-tight tracking-[-0.015em] sm:text-[2rem]">
             Un solo carrito, varios puestos
           </h2>
-          <p className="mt-1 max-w-md text-sm text-tinta-media">Agrega productos de distintos puestos y revisa el subtotal de cada uno antes de comprar.</p>
+          <p className="mt-2 max-w-md text-[0.95rem] text-white/85">Agrega productos de distintos puestos y revisa el subtotal de cada uno antes de comprar.</p>
           <Link
             href="/catalogo"
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-marca-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-[transform,background-color] duration-150 hover:bg-marca-700 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-marca-800 shadow-sm transition-[transform,background-color] duration-150 hover:bg-marca-50 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-marca-800 motion-reduce:active:scale-100"
           >
             Empezar a comprar
           </Link>
         </div>
         {puestos !== undefined && puestos > 0 && (
-          <div className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-3xl bg-white text-marca-800 shadow-tarjeta sm:h-28 sm:w-28">
-            <span className="text-3xl font-extrabold leading-none tabular-nums sm:text-4xl">{puestos}</span>
-            <span className="mt-1 text-xs font-semibold text-tinta-media">{puestos === 1 ? "puesto" : "puestos"}</span>
+          <div className="flex h-24 w-full shrink-0 items-center justify-center gap-3 rounded-3xl bg-white/12 px-5 ring-1 ring-white/25 backdrop-blur-sm sm:h-32 sm:w-36 sm:flex-col sm:gap-0">
+            <span className="text-4xl font-extrabold leading-none tabular-nums sm:text-5xl">{puestos}</span>
+            <span className="text-sm font-semibold text-marca-100 sm:mt-1.5">{puestos === 1 ? "puesto" : "puestos"}</span>
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+type IconoDe = ComponentType<{ className?: string }>;
+
+const BENEFICIOS: { icono: IconoDe; titulo: string; texto: string }[] = [
+  { icono: IconoTienda, titulo: "Comercio local", texto: "Apoya a nuestros comerciantes" },
+  { icono: IconoEscudo, titulo: "Compra segura", texto: "Pagas al recoger, sin cobros en línea" },
+  { icono: IconoCaja, titulo: "Recojo en el puesto", texto: "Cada puesto prepara tu pedido" },
+];
+
+/**
+ * Beneficios en formato de «chips» compactos, bajo los botones del hero. Solo dicen lo que la plataforma hace hoy: el pedido
+ * se recoge y se paga en el puesto (RC17: sin reparto a domicilio ni cobros en línea). El texto breve va en `title` (ayuda al
+ * pasar el cursor) y como texto para lectores de pantalla; a la vista solo el título, para no ocupar espacio.
+ */
+export function ChipsBeneficios({ className = "" }: { className?: string }) {
+  return (
+    <section aria-label="Por qué comprar aquí" className={className}>
+      <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:gap-x-0">
+        {BENEFICIOS.map(({ icono: Icono, titulo, texto }) => (
+          <li key={titulo} title={texto} className="inline-flex items-center gap-2 text-[0.92rem] font-medium text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.45)] sm:text-[1rem] lg:border-l lg:border-white/30 lg:px-5 lg:first:border-l-0 lg:first:pl-0">
+            <Icono className="h-[1.15rem] w-[1.15rem] shrink-0 text-white/90 sm:h-5 sm:w-5" />
+            {titulo}
+            <span className="sr-only">: {texto}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

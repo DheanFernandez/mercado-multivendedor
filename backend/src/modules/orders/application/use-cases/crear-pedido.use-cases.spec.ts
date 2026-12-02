@@ -26,8 +26,8 @@ const PUESTOS = [1, 2, 3].map((n) => ({ id: uuid(100 + n), codigo: `P-${n}`, nom
 
 const linea = (n: number, p: number, cantidad: number, precio: number, comprable = true): LineaParaPedido =>
   comprable
-    ? { productoId: uuid(200 + n), puesto: { ...PUESTOS[p - 1]! }, nombre: `Producto ${n}`, unidadVenta: 'KILOGRAMO', presentacion: null, cantidad, precioUnitarioCentimos: precio, comprable: true }
-    : { productoId: uuid(200 + n), puesto: null, nombre: null, unidadVenta: null, presentacion: null, cantidad, precioUnitarioCentimos: null, comprable: false };
+    ? { productoId: uuid(200 + n), puesto: { ...PUESTOS[p - 1]! }, nombre: `Producto ${n}`, unidadVenta: 'KILOGRAMO', presentacion: null, cantidad, precioUnitarioCentimos: precio, precioListaCentimos: null, promocion: null, esRegalo: false, comprable: true }
+    : { productoId: uuid(200 + n), puesto: null, nombre: null, unidadVenta: null, presentacion: null, cantidad, precioUnitarioCentimos: null, precioListaCentimos: null, promocion: null, esRegalo: false, comprable: false };
 
 /** Carrito de 3 puestos: 0.10 × 3, 19.99 × 3, 6.50 × 2 y 1.00 × 10. */
 const CARRITO_TRES_PUESTOS = [linea(1, 1, 3, 10), linea(2, 2, 3, 1999), linea(3, 3, 2, 650), linea(4, 1, 10, 100)];

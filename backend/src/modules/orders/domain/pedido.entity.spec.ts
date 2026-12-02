@@ -146,7 +146,7 @@ describe('Pedido.crear · límites y validaciones', () => {
     expect(new CarritoVacioError().codigo).toBe('CONFLICTO');
   });
 
-  it.each([[0], [-1], [1.5], [10_001], [Number.NaN], [Number.POSITIVE_INFINITY], ['3'], [null], [undefined]])('rechaza la cantidad %s', (c) => {
+  it.each([[0], [-1], [1.5005], [10_001], [Number.NaN], [Number.POSITIVE_INFINITY], ['3'], [null], [undefined]])('rechaza la cantidad %s', (c) => {
     expect(() => crear([linea(1, 1, c as number, 100)])).toThrow(ErrorDeValidacion);
   });
 

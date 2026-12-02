@@ -18,5 +18,5 @@ export const precioValido = (v: string) => /^\d{1,8}(\.\d{1,2})?$/.test(v.trim()
 export const ETIQUETA_ESTADO: Record<string, { texto: string; clases: string }> = {
   BORRADOR: { texto: "Borrador", clases: "bg-crema-100 text-tinta-media" },
   PUBLICADO: { texto: "Publicado", clases: "bg-green-100 text-green-800" },
-  DESACTIVADO: { texto: "Desactivado", clases: "bg-amber-100 text-amber-800" },
+  DESACTIVADO: { texto: "Oculto", clases: "bg-amber-100 text-amber-800" },
 };

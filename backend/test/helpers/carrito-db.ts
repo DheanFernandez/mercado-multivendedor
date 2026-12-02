@@ -27,7 +27,8 @@ export class DatosCarrito {
   }
 
   async items(usuarioId: string) {
-    return this.prisma.carritoItem.findMany({ where: { carrito: { usuarioId } }, orderBy: { productoId: 'asc' }, select: { productoId: true, cantidad: true } });
+    const filas = await this.prisma.carritoItem.findMany({ where: { carrito: { usuarioId } }, orderBy: { productoId: 'asc' }, select: { productoId: true, cantidad: true } });
+    return filas.map((f) => ({ productoId: f.productoId, cantidad: Number(f.cantidad) })); // NUMERIC(12,3) llega como Decimal
   }
 
   async limpiar() {

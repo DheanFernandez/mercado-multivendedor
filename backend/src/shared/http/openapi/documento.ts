@@ -22,7 +22,7 @@ const DESCRIPCION = [
   '',
   '**Autenticación.** Las rutas protegidas exigen `Authorization: Bearer <JWT de Supabase Auth>`. Las rutas públicas se marcan en el código con `@Public()` y aquí no declaran seguridad. El rol y el estado del usuario se leen de PostgreSQL, nunca del token.',
   '',
-  '**Alcance.** Documenta las 51 rutas bajo `/api/v1` de la rama `feat/mvp-tienda`, incluidos los Pedidos con recojo en el puesto y pago presencial. **No hay rutas de Pagos**: no se cobra en línea ni se registra ningún pago antes de la entrega.',
+  '**Alcance.** Documenta las rutas bajo `/api/v1` de la rama `feat/mvp-tienda`, incluidos los Pedidos con recojo en el puesto. El pago es presencial al recoger; los **Pagos en línea** (Mercado Pago Checkout Pro) funcionan **solo en entorno de PRUEBA** (dinero simulado) y un pedido solo figura como pagado cuando la pasarela confirma la aprobación consultando su API. Producción y el reparto automático entre varios comerciantes no están habilitados.',
   '',
   '**Limitaciones del contrato (no es exhaustivo).** Los cuerpos de entrada se describen a partir de lo que cada controlador lee y no sustituyen la validación de los casos de uso, que puede ser más estricta. Los esquemas de respuesta se describen a mano desde las entidades. Un fallo de la base de datos responde 500 con el cuerpo estándar de NestJS y no se documenta como 503. Los roles son informativos (matriz AC04 del 2026-11-16).',
 ].join('\n');

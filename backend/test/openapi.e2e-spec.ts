@@ -76,16 +76,16 @@ describe('OpenAPI frente a las rutas reales (HTTP)', () => {
     expect(montarDocumentacionOpenApi(app, { OPENAPI_HABILITADO: 'false' })).toBe(false);
   });
 
-  it('CA-OAS-03 · el contrato documenta exactamente las 52 rutas reales, sin faltantes ni sobrantes', () => {
-    expect(reales.size).toBe(52);
+  it('CA-OAS-03 · el contrato documenta exactamente las 63 rutas reales, sin faltantes ni sobrantes', () => {
+    expect(reales.size).toBe(63); // + 7 de pagos en línea (2026-12-02)
     expect([...documentadas.keys()].sort()).toEqual([...reales.keys()].sort());
     expect([...reales.keys()].filter((k) => k.endsWith(' /'))).toEqual(['GET /']);
-    expect([...reales.keys()].filter((k) => / \/api\/v1\//.test(k))).toHaveLength(51);
+    expect([...reales.keys()].filter((k) => / \/api\/v1\//.test(k))).toHaveLength(62);
     expect([...reales.keys()].some((k) => /\/api\/docs/.test(k))).toBe(false);
   });
 
   it('CA-OAS-04 · una operación es pública si y solo si su handler o su controlador tienen @Public()', () => {
-    expect(publicas.size).toBe(7); // + GET /api/v1/salud (cierre del MVP)
+    expect(publicas.size).toBe(9); // + GET /api/v1/salud (cierre del MVP); + disponibilidad y webhook de pagos
     for (const [clave, op] of documentadas) {
       const sinSeguridad = op.security?.length === 0;
       expect(sinSeguridad, clave).toBe(publicas.has(clave));

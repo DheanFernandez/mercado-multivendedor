@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Usuarios y permisos" }];
 import { Aviso, Cargando, Contenedor, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
 import { cambiarEstadoUsuario, cambiarRolUsuario, listarUsuarios } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
@@ -18,7 +22,7 @@ const ROLES: { valor: Rol; nombre: string }[] = [
 
 export default function PanelUsuarios() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Usuarios">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Usuarios" ruta={RUTA}>
       {(perfil) => <Lista miId={perfil.id} />}
     </Acceso>
   );
@@ -47,7 +51,7 @@ function Lista({ miId }: { miId: string }) {
   }
 
   return (
-    <Contenedor titulo="Usuarios registrados" acciones={<Link href="/panel" className={claseBoton("secundario")}>← Administración</Link>}>
+    <Contenedor titulo="Usuarios registrados" ruta={rutaPanel("ADMINISTRADOR", RUTA)}>
       <div className="mb-4 max-w-xs">
         <Seleccion etiqueta="Filtrar por rol (en esta página)" value={rol} onChange={(e) => setRol(e.target.value)}>
           <option value="">Todos</option>

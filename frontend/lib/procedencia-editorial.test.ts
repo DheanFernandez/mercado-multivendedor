@@ -24,7 +24,7 @@ interface Entrada {
 
 const procedencia = JSON.parse(readFileSync(join(CARPETA, "procedencia.json"), "utf8")) as Entrada[];
 const imagenes = readdirSync(CARPETA).filter((f) => /\.(webp|jpe?g|png|avif)$/i.test(f));
-const fuentesUi = ["components/auth/ui.tsx", "components/inicio/InicioVista.tsx", "components/tienda/BannerPrincipal.tsx"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
+const fuentesUi = ["components/auth/ui.tsx", "components/inicio/escenarios.ts", "components/tienda/BannerPrincipal.tsx"].map((f) => readFileSync(join(process.cwd(), f), "utf8")).join("\n");
 
 describe("procedencia de las fotografías editoriales (CA-UI-13)", () => {
   it("cada imagen de public/editorial tiene una entrada, y no hay entradas de archivos inexistentes", () => {

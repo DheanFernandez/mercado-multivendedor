@@ -15,6 +15,14 @@ describe("acciones del puesto (solo orientación: el servidor autoriza)", () => 
     expect(entregar.confirmar).toContain("cobró S/ 7.00");
   });
 
+  it("pagado con Mercado Pago: el puesto entrega SIN cobrar y cancelar avisa de la devolución", () => {
+    const [entregar] = accionesDelPuesto("LISTO_PARA_RETIRO", "COMERCIANTE", "7.00", "PAGADO_EN_LINEA");
+    expect(entregar).toMatchObject({ estado: "ENTREGADO", texto: "Entregar (ya pagado en línea)" });
+    expect(entregar!.texto).not.toMatch(/cobrar/);
+    expect(entregar!.confirmar).toMatch(/no cobre nada/);
+    expect(accionesDelPuesto("PAGO_APROBADO", "COMERCIANTE", "7.00", "PAGADO_EN_LINEA").find((a) => a.estado === "CANCELADO")!.confirmar).toMatch(/se devuelve al cliente/);
+  });
+
   it("solo el titular cancela; cliente y administrador no tienen acciones; los estados finales tampoco", () => {
     expect(accionesDelPuesto("EN_PREPARACION", "COMERCIANTE", "1.00").map((a) => a.estado)).toEqual(["LISTO_PARA_RETIRO", "CANCELADO"]);
     expect(accionesDelPuesto("EN_PREPARACION", "TRABAJADOR_PUESTO", "1.00").map((a) => a.estado)).toEqual(["LISTO_PARA_RETIRO"]);

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sumar } from '../../../../shared/domain/cantidad.js';
 import { Rol, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
 import { CarritoVacioError, LineasNoVigentesError, PreciosCambiaronError } from '../../domain/errors.js';
@@ -65,6 +66,9 @@ const aLineaNueva = (l: LineaParaPedido): LineaNueva => ({
   presentacion: l.presentacion,
   cantidad: l.cantidad,
   precioUnitarioCentimos: l.precioUnitarioCentimos!,
+  precioListaCentimos: l.precioListaCentimos,
+  promocion: l.promocion,
+  esRegalo: l.esRegalo,
 });
 
 /**
@@ -106,7 +110,7 @@ export class CrearPedido {
         clienteId,
         claveIdempotencia: clave,
         carritoId: carrito.carritoId,
-        huellaCarrito: huellaCarrito(carrito.lineas),
+        huellaCarrito: huellaCarrito(carrito.lineas.filter((l) => !l.esRegalo)), // los regalos no son lo que el cliente puso en el carrito
         lineas: carrito.lineas.map(aLineaNueva),
         reservaVenceEn: new Date(ahora.getTime() + minutos * MS_POR_MINUTO),
         creadoEn: ahora,
@@ -124,7 +128,10 @@ export class CrearPedido {
       for (const s of [...pedido.subpedidos].sort((a, b) => (a.puestoId < b.puestoId ? -1 : 1))) {
         await this.d.inventario.reservar({
           claveOperacion: claveReservaSubpedido(s.id),
-          items: s.lineas.map((l) => ({ productoId: l.productoId, cantidad: l.cantidad })).sort((a, b) => (a.productoId < b.productoId ? -1 : 1)),
+          // Un producto comprado y regalado a la vez se reserva en UNA sola entrada (suma de ambas cantidades).
+          items: [...s.lineas.reduce((m, l) => m.set(l.productoId, sumar(m.get(l.productoId) ?? 0, l.cantidad)), new Map<string, number>())]
+            .map(([productoId, cantidad]) => ({ productoId, cantidad }))
+            .sort((a, b) => (a.productoId < b.productoId ? -1 : 1)),
           expiraEn: pedido.reservaVenceEn,
         });
       }

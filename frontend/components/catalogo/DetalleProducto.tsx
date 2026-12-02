@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ComprarProducto } from "@/components/carrito/ComprarProducto";
-import { ImagenProducto, MarcadorCategoria, RotuloIlustrativa, esFotoIlustrativa } from "@/components/catalogo/TarjetaProducto";
+import { CreditoFoto } from "@/components/catalogo/CreditoFoto";
+import { ImagenProducto, MarcadorCategoria, RotuloIlustrativa, imagenEsIlustrativa } from "@/components/catalogo/TarjetaProducto";
 import { claseBoton } from "@/components/comun";
-import { IconoAlerta, IconoRecargar, IconoTienda } from "@/components/iconos";
+import { IconoAlerta, IconoBolsa, IconoFlechaDerecha, IconoRecargar, IconoTienda } from "@/components/iconos";
 import { TONOS } from "@/components/tienda/tonos";
 import { detalleCatalogo } from "@/lib/api";
 import { claveCategoria } from "@/lib/catalogo";
-import { UNIDADES, precioTexto } from "@/lib/formato";
+import { PrecioProducto } from "@/components/catalogo/PrecioProducto";
+import { UNIDADES } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
 
 const claseContenedor = "mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-4 sm:px-6 sm:pt-6";
@@ -76,14 +78,15 @@ export function DetalleProducto({ id }: { id: string }) {
 
       <div className="grid gap-6 md:grid-cols-2 md:gap-10 lg:gap-14">
         <div className="min-w-0">
-          <div className={`relative aspect-[4/3] overflow-hidden rounded-3xl sm:aspect-square ${tono.tinte}`}>
-            {esFotoIlustrativa(img?.url) && <RotuloIlustrativa className="absolute bottom-3 right-3 z-10 text-xs" />}
+          <div className={`relative aspect-[4/3] overflow-hidden rounded-[2rem] shadow-tarjeta ring-1 ring-crema-200 sm:aspect-square ${tono.tinte}`}>
+            {imagenEsIlustrativa(img) && <RotuloIlustrativa className="absolute bottom-3 left-3 z-10" />}
             <ImagenProducto
               url={img?.url}
               alt={img?.textoAlternativo ?? p.nombre}
               marcador={<MarcadorCategoria clave={clave} detalle texto="El puesto aún no publicó una foto" />}
             />
           </div>
+          <CreditoFoto url={img?.url} />
           {p.imagenes.length > 1 && (
             <ul className="mt-3 flex justify-center gap-2">
               {p.imagenes.map((i, n) => (
@@ -103,29 +106,64 @@ export function DetalleProducto({ id }: { id: string }) {
           )}
         </div>
 
-        <div className="min-w-0 md:pt-2">
-          <h1 className="text-balance text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.025em] text-tinta sm:text-[2.6rem]">{p.nombre}</h1>
+        <div className="min-w-0 md:pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/catalogo?categoriaId=${p.categoria.id}`}
+              className="rounded-full bg-marca-100 px-3 py-1 text-xs font-bold text-marca-800 transition-colors hover:bg-marca-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600"
+            >
+              {p.categoria.nombre}
+            </Link>
+            {/* `disponible` llega de la API (hay unidades o no); nunca se muestran cantidades. */}
+            {p.disponible === false ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-crema-200 px-3 py-1 text-xs font-bold text-tinta-media">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-tinta-suave" />
+                Agotado
+              </span>
+            ) : p.disponible === true ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-marca-800 ring-1 ring-marca-200">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-marca-500" />
+                Disponible
+              </span>
+            ) : null}
+          </div>
+          <h1 className="mt-3 text-balance text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.025em] text-tinta sm:text-[2.6rem]">{p.nombre}</h1>
           {p.presentacion && <p className="mt-1 text-tinta-media">Presentación: {p.presentacion}</p>}
-          <p className="mt-4 text-3xl font-extrabold text-marca-700">
-            {precioTexto(p.precio)} <span className="text-base font-medium text-tinta-suave">por {unidad}</span>
-          </p>
+          <PrecioProducto precio={p.precio} unidadVenta={p.unidadVenta} oferta={p.oferta} tamano="detalle" />
 
           <Link
             href={`/catalogo?puestoId=${p.puesto.id}`}
-            className="group mt-5 flex items-center gap-3 rounded-2xl bg-crema-100 p-3 transition-colors hover:bg-crema-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600"
+            className="group mt-4 flex items-center gap-3 rounded-2xl bg-white p-3 shadow-tarjeta ring-1 ring-crema-200 transition-[box-shadow,background-color] hover:bg-crema-50 hover:shadow-flotante focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-marca-700">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca-50 text-marca-700 transition-colors group-hover:bg-marca-600 group-hover:text-white">
               <IconoTienda className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-tinta">{p.puesto.nombre}</span>
               <span className="block text-sm text-tinta-suave">Puesto {p.puesto.codigo}: ver sus productos</span>
             </span>
+            <IconoFlechaDerecha className="h-4 w-4 shrink-0 text-tinta-suave transition-transform group-hover:translate-x-0.5 group-hover:text-marca-700 motion-reduce:transition-none" />
           </Link>
 
-          <div className="mt-6">
-            <ComprarProducto productoId={p.id} agotado={p.disponible === false} />
+          <div className="mt-5">
+            <ComprarProducto productoId={p.id} agotado={p.disponible === false} unidadVenta={p.unidadVenta} />
           </div>
+
+          {/* Cómo funciona la compra en el mercado: recojo en el puesto y pago presencial (sin cobros en línea). */}
+          <ul className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <li className="flex items-start gap-3 rounded-2xl bg-crema-50 p-3.5 ring-1 ring-crema-200">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-marca-700 shadow-sm ring-1 ring-marca-100">
+                <IconoTienda className="h-[1.1rem] w-[1.1rem]" />
+              </span>
+              <span><span className="block font-bold text-tinta">Recójalo en el puesto {p.puesto.codigo}</span><span className="text-tinta-suave">El puesto lo prepara y le avisa.</span></span>
+            </li>
+            <li className="flex items-start gap-3 rounded-2xl bg-crema-50 p-3.5 ring-1 ring-crema-200">
+              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-marca-700 shadow-sm ring-1 ring-marca-100">
+                <IconoBolsa className="h-[1.1rem] w-[1.1rem]" />
+              </span>
+              <span><span className="block font-bold text-tinta">Pague al recoger</span><span className="text-tinta-suave">No se cobra nada en línea.</span></span>
+            </li>
+          </ul>
 
           <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-crema-200 pt-5 text-sm">
             <dt className="text-tinta-suave">Categoría</dt>

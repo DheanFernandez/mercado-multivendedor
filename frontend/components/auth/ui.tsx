@@ -4,21 +4,21 @@ import type { ReactNode } from "react";
 
 /**
  * Marco de las pantallas de acceso (ingreso, registro, recuperación). En escritorio, una fotografía editorial con licencia
- * CC BY 4.0 (frontend/public/editorial/procedencia.json) y su crédito; en móvil, solo el formulario.
+ * CC BY 2.0 (frontend/public/editorial/procedencia.json) y su crédito; en móvil, solo el formulario.
  */
 export function Pagina({ titulo, children, pie }: { titulo: string; children: ReactNode; pie?: ReactNode }) {
   return (
     <main className="flex flex-1 items-center bg-crema-100 px-4 py-8 sm:py-12 lg:px-6">
       <div className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl bg-white shadow-tarjeta ring-1 ring-crema-200 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div className="relative hidden min-h-[30rem] lg:block">
-          <Image src="/editorial/hero-zanahorias.webp" alt="Manojos de zanahorias en un puesto de mercado" fill sizes="32rem" className="object-cover" />
+          <Image src="/editorial/login-puesto.webp" alt="Puesto de mercado con berenjenas, calabacines y mandarinas ordenados en cajas" fill sizes="32rem" quality={85} className="object-cover" />
           <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgb(14_40_24/0)_40%,rgb(14_40_24/0.82)_100%)]" />
           <div className="absolute inset-x-0 bottom-0 p-8 text-white">
             <p className="text-2xl font-extrabold leading-tight tracking-tight">Los puestos del mercado, en un solo carrito.</p>
             <p className="mt-3 text-xs text-white/85">
               Foto ilustrativa:{" "}
-              <a href="https://commons.wikimedia.org/wiki/File:Carrots_at_Ljubljana_Central_Market.JPG" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                domdomegg, CC BY 4.0
+              <a href="https://commons.wikimedia.org/wiki/File:Produce_stall_displays_eggplants_cucumbers_and_citrus_at_a_market.jpg" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                Shixart1985, CC BY 2.0
               </a>
             </p>
           </div>

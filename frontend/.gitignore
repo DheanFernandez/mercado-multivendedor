@@ -51,3 +51,8 @@ next-env.d.ts
 /public/demo/productos/*
 !/public/demo/productos/.gitkeep
 !/public/demo/productos/procedencia.json
+
+# Imágenes de vista previa del carrusel (autoría y licencia SIN verificar): solo locales, nunca se versionan ni se despliegan.
+/public/escenarios-preview/*
+!/public/escenarios-preview/.gitkeep
+!/public/escenarios-preview/procedencia.json

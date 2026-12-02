@@ -11,6 +11,7 @@ import {
   ConfirmarVentaReservada,
   ConsultarDisponibilidad,
   ConsultarDisponibilidades,
+  ConsultarDisponibilidadesEnUnidad,
   ConsultarInventarioProducto,
   ExpirarReservasVencidas,
   LiberarReserva,
@@ -39,11 +40,12 @@ type Prop = PropiedadProductoPort;
     { provide: ListarMovimientos, useFactory: (i: Inv, p: Prop) => new ListarMovimientos(i, p), inject: [INVENTARIO_REPOSITORY, PROPIEDAD_PRODUCTO_PORT] },
     { provide: ConsultarDisponibilidad, useFactory: (i: Inv) => new ConsultarDisponibilidad(i), inject: [INVENTARIO_REPOSITORY] },
     { provide: ConsultarDisponibilidades, useFactory: (i: Inv) => new ConsultarDisponibilidades(i), inject: [INVENTARIO_REPOSITORY] },
+    { provide: ConsultarDisponibilidadesEnUnidad, useFactory: (i: Inv) => new ConsultarDisponibilidadesEnUnidad(i), inject: [INVENTARIO_REPOSITORY] },
     { provide: ReservarInventario, useFactory: (i: Inv) => new ReservarInventario(i), inject: [INVENTARIO_REPOSITORY] },
     { provide: LiberarReserva, useFactory: (i: Inv) => new LiberarReserva(i), inject: [INVENTARIO_REPOSITORY] },
     { provide: ConfirmarVentaReservada, useFactory: (i: Inv) => new ConfirmarVentaReservada(i), inject: [INVENTARIO_REPOSITORY] },
     { provide: ExpirarReservasVencidas, useFactory: (i: Inv) => new ExpirarReservasVencidas(i), inject: [INVENTARIO_REPOSITORY] },
   ],
-  exports: [ReservarInventario, LiberarReserva, ConfirmarVentaReservada, ExpirarReservasVencidas, ConsultarDisponibilidad, ConsultarDisponibilidades],
+  exports: [ReservarInventario, LiberarReserva, ConfirmarVentaReservada, ExpirarReservasVencidas, ConsultarDisponibilidad, ConsultarDisponibilidades, ConsultarDisponibilidadesEnUnidad],
 })
 export class InventoryModule {}

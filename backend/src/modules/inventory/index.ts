@@ -3,6 +3,7 @@ export {
   ConfirmarVentaReservada,
   ConsultarDisponibilidad,
   ConsultarDisponibilidades,
+  ConsultarDisponibilidadesEnUnidad,
   ExpirarReservasVencidas,
   LiberarReserva,
   ReservarInventario,

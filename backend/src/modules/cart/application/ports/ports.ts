@@ -1,3 +1,5 @@
+import type { PromocionVigente } from '../../../promotions/index.js';
+
 export interface ItemGuardado {
   productoId: string;
   puestoId: string;
@@ -55,9 +57,17 @@ export interface ProductosVendiblesLotePort {
 /** Puerto hacia Inventario (el adaptador usa su API pública): unidades disponibles (físico − reservado). */
 export interface DisponibilidadPort {
   disponible(productoId: string): Promise<number>;
+  /** Varios productos leídos por la TRANSACCIÓN vigente (el pedido en curso). Opcional: sin él, los regalos no se limitan aquí. */
+  disponiblesEnUnidad?(productoIds: readonly string[]): Promise<Map<string, number>>;
+}
+
+/** Puerto hacia Promociones: promociones vigentes de los productos indicados (por la transacción vigente si la hay). */
+export interface PromocionesCarritoPort {
+  vigentes(productoIds: readonly string[]): Promise<PromocionVigente[]>;
 }
 
 export const CARRITO_REPOSITORY = Symbol('CARRITO_REPOSITORY');
 export const PRODUCTO_VENDIBLE_PORT = Symbol('PRODUCTO_VENDIBLE_PORT');
 export const PRODUCTOS_VENDIBLES_LOTE_PORT = Symbol('PRODUCTOS_VENDIBLES_LOTE_PORT');
 export const DISPONIBILIDAD_PORT = Symbol('DISPONIBILIDAD_PORT');
+export const PROMOCIONES_CARRITO_PORT = Symbol('PROMOCIONES_CARRITO_PORT');

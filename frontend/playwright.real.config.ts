@@ -19,13 +19,17 @@ process.env.E2E_JWT_SECRET ??= randomBytes(32).toString("base64url");
 
 export default defineConfig({
   testDir: "./e2e-real",
+  // La vista previa del carrusel (imágenes sin licencia verificada) solo existe en desarrollo: tiene su propia configuración.
+  testIgnore: ["escenarios-preview.spec.ts", "inventario-kilos.spec.ts", "ofertas.spec.ts"], // este último tiene su propia configuración y base aislada (playwright.aislada.config.ts)
   fullyParallel: false,
   workers: 1,
   reporter: [["list"]],
   outputDir: "./test-results/real",
   timeout: 60_000,
   use: { baseURL: `http://localhost:${PUERTO_FRONTEND}`, trace: "retain-on-failure", locale: "es-PE" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: [
     {
       command: `node ../ops/demo/demo-db.mjs api-local --puerto ${PUERTO_API} --frontend http://localhost:${PUERTO_FRONTEND}`,

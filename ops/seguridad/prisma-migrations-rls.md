@@ -1,6 +1,16 @@
-# Corrección de seguridad: `public._prisma_migrations` (PENDIENTE DE APROBACIÓN)
+# Corrección de seguridad: `public._prisma_migrations` (APLICADA el 01/12/2026)
 
-**Estado:** preparado y ensayado en local. **No aplicado en Supabase.** Alcance: solo esta tabla.
+**Estado:** aplicada en el proyecto `qcqcifanxiunkzqrjndj` con autorización expresa del responsable, mediante
+`aplicar-prisma-migrations-rls.mjs aplicar --confirmo`. Alcance: solo esta tabla.
+
+**Verificación posterior:**
+- **Tabla:** `rls = true`, sin `FORCE`, ACL `{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres}`.
+- **Data API con clave pública:** GET, PATCH y DELETE denegados (HTTP 401, `42501`).
+- **SQL con `SET LOCAL ROLE`**, en transacciones revertidas: `anon` y `authenticated` reciben `42501` en SELECT, INSERT,
+  UPDATE, DELETE y TRUNCATE.
+- **Prisma Migrate:** `prisma migrate status` da el mismo resultado que antes (8 migraciones locales, 4 aplicadas y las
+  mismas 4 pendientes).
+- **Resto de tablas:** sin cambios.
 
 ## 1. Situación actual (lectura en Supabase, 30/11/2026)
 

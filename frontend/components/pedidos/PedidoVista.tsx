@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Aviso, claseBoton } from "@/components/comun";
 import { IconoTienda } from "@/components/iconos";
+import { PanelPagoEnLinea, usePagoEnLinea } from "@/components/pedidos/PagoEnLinea";
 import { ErrorApi, cancelarPedido, obtenerPedido } from "@/lib/api";
 import { precioTexto, unidadCorta } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
@@ -34,7 +35,8 @@ function Avance({ s }: { s: Subpedido }) {
 }
 
 /** Ticket del pedido: lo que el cliente muestra en cada puesto. Es el elemento principal de la pantalla. */
-function Ticket({ pedido, nuevo }: { pedido: Pedido; nuevo: boolean }) {
+function Ticket({ pedido, nuevo, prueba }: { pedido: Pedido; nuevo: boolean; prueba: boolean }) {
+  const enLinea = pedido.metodoPago === "MERCADO_PAGO";
   return (
     <section
       aria-label="Código del pedido"
@@ -54,12 +56,19 @@ function Ticket({ pedido, nuevo }: { pedido: Pedido; nuevo: boolean }) {
         <span className="absolute -right-9 -top-3 h-6 w-6 rounded-full bg-white sm:-right-11" />
       </div>
       <div className="space-y-3 px-6 pb-6 pt-4 sm:px-8">
-        <p className="text-sm text-white/80">
-          Pago presencial
-          <span className="block text-xs text-white/60">Se paga a cada puesto al recoger</span>
-        </p>
+        {enLinea ? (
+          <p className="text-sm text-white/80">
+            Pagado con Mercado Pago
+            <span className="block text-xs text-white/60">{prueba ? "Modo de prueba: no se cobró dinero real" : "Los puestos no le cobran al recoger"}</span>
+          </p>
+        ) : (
+          <p className="text-sm text-white/80">
+            Pago presencial
+            <span className="block text-xs text-white/60">Se paga a cada puesto al recoger</span>
+          </p>
+        )}
         <p className="flex items-baseline justify-between gap-3">
-          <span className="text-sm text-white/70">Total a pagar</span>
+          <span className="text-sm text-white/70">{enLinea ? (prueba ? "Total (pago de prueba)" : "Total pagado") : "Total a pagar"}</span>
           <span className="text-2xl font-extrabold tabular-nums">{precioTexto(pedido.total)}</span>
         </p>
       </div>
@@ -67,9 +76,14 @@ function Ticket({ pedido, nuevo }: { pedido: Pedido; nuevo: boolean }) {
   );
 }
 
-export function PedidoVista({ id, nuevo }: { id: string; nuevo: boolean }) {
+export function PedidoVista({ id, nuevo, retornoPago = false, errorPago = null }: { id: string; nuevo: boolean; retornoPago?: boolean; errorPago?: string | null }) {
   const carga = useCarga(`pedido-${id}`, () => obtenerPedido(id));
   const [actual, setActual] = useState<Pedido | null>(null);
+  // Cuando el pago cambia de estado, el pedido también (PAGO_APROBADO, devoluciones): se vuelve a leer del servidor.
+  const recargar = useCallback(() => {
+    obtenerPedido(id).then(setActual, () => undefined);
+  }, [id]);
+  const pagoEnLinea = usePagoEnLinea(id, retornoPago, recargar);
   const [confirmarCancelacion, setConfirmarCancelacion] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
@@ -98,10 +112,12 @@ export function PedidoVista({ id, nuevo }: { id: string; nuevo: boolean }) {
       <div className="space-y-4 lg:sticky lg:top-20">
         {nuevo && (
           <p role="status" className="rounded-2xl bg-marca-50 px-4 py-3 text-sm text-marca-800 ring-1 ring-marca-100">
-            <strong className="font-semibold">Pedido registrado.</strong> Todavía no está pagado: pagará a cada puesto al recoger.
+            <strong className="font-semibold">Pedido registrado.</strong> Todavía no está pagado:{" "}
+            {pagoEnLinea.disponible ? "puede pagarlo con Mercado Pago (modo de prueba) o a cada puesto al recoger." : "pagará a cada puesto al recoger."}
           </p>
         )}
-        <Ticket pedido={pedido} nuevo={nuevo} />
+        <Ticket pedido={pedido} nuevo={nuevo} prueba={pagoEnLinea.pago?.entorno !== "PRODUCCION"} />
+        <PanelPagoEnLinea pedido={pedido} estado={pagoEnLinea} errorInicial={errorPago} />
         <p className="text-sm text-tinta-suave">Realizado el {fechaPedido(pedido.creadoEn)}</p>
         {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
         {cancelable &&
@@ -142,14 +158,20 @@ export function PedidoVista({ id, nuevo }: { id: string; nuevo: boolean }) {
             </div>
             <ul className="mt-4 divide-y divide-crema-200 text-sm">
               {s.lineas.map((l) => (
-                <li key={l.productoId} className="flex items-baseline justify-between gap-3 py-2">
+                <li key={`${l.productoId}-${l.regalo ? "r" : "c"}`} className="flex items-baseline justify-between gap-3 py-2">
                   <span className="text-tinta-media">
-                    <span className="font-medium text-tinta">{l.nombre}</span>
-                    <span className="block text-xs">
-                      {l.cantidad} {unidadCorta(l.unidadVenta)} × {precioTexto(l.precioUnitario)}
+                    <span className="font-medium text-tinta">
+                      {l.nombre}
+                      {l.regalo && <span className="ml-2 rounded-full bg-marca-600 px-2 py-0.5 text-xs font-bold text-white">Regalo</span>}
                     </span>
+                    <span className="block text-xs">
+                      {l.cantidad} {unidadCorta(l.unidadVenta)} ×{" "}
+                      {l.precioLista && <s className="mr-1">{precioTexto(l.precioLista)}</s>}
+                      {l.regalo ? "gratis" : precioTexto(l.precioUnitario)}
+                    </span>
+                    {l.promocion && <span className="block text-xs font-medium text-marca-800">{l.promocion}</span>}
                   </span>
-                  <span className="shrink-0 tabular-nums text-tinta">{precioTexto(l.subtotal)}</span>
+                  <span className="shrink-0 tabular-nums text-tinta">{l.regalo ? "Gratis" : precioTexto(l.subtotal)}</span>
                 </li>
               ))}
             </ul>

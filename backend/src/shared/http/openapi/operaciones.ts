@@ -2,7 +2,7 @@ import type { ReferenceObject, SchemaObject } from '@nestjs/swagger';
 import { ref } from './esquemas.js';
 
 /**
- * Catálogo declarativo de las 52 rutas funcionales (spec 005; + salud del MVP y trabajadores de puesto, 2026-11-29). Solo datos: ninguna lógica ni importación de módulos.
+ * Catálogo declarativo de las rutas funcionales (spec 005; + salud del MVP y trabajadores de puesto, 2026-11-29; + pagos en línea, 2026-12-02). Solo datos: ninguna lógica ni importación de módulos.
  * Los roles son los observados en la matriz AC04 del 2026-11-16; la autorización real vive en los casos de uso.
  * Un cambio de ruta, de parámetros o de `@Public()` sin actualizar este archivo rompe `test/openapi.e2e-spec.ts`.
  */
@@ -39,6 +39,10 @@ export interface Operacion {
 
 const arr = (esquema: Esquema): SchemaObject => ({ type: 'array', items: esquema });
 const texto = (descripcion: string, extra: SchemaObject = {}): SchemaObject => ({ type: 'string', description: descripcion, ...extra });
+const uuid: SchemaObject = { type: 'string', format: 'uuid' };
+const fecha: SchemaObject = { type: 'string', format: 'date-time' };
+const importe: SchemaObject = { type: 'string', pattern: '^\d+\.\d{2}$', description: 'Importe en soles con dos decimales, como texto exacto.', example: '12.50' };
+const nulable = (s: SchemaObject): SchemaObject => ({ ...s, nullable: true });
 const objeto = (propiedades: Record<string, SchemaObject>, requeridos: string[] = [], descripcion?: string): SchemaObject => ({
   type: 'object',
   ...(descripcion ? { description: descripcion } : {}),
@@ -53,6 +57,7 @@ const UNIDADES = ['UNIDAD', 'KILOGRAMO', 'GRAMO', 'LITRO', 'DOCENA', 'MANOJO', '
 
 const ADMIN = 'ADMINISTRADOR';
 const COM = 'COMERCIANTE';
+const ESTADOS_PAGO = ['PENDIENTE', 'EN_PROCESO', 'APROBADO', 'RECHAZADO', 'EXPIRADO', 'CANCELADO', 'REEMBOLSADO'];
 
 export const OPERACIONES: readonly Operacion[] = [
   // ── Sistema ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -267,7 +272,7 @@ export const OPERACIONES: readonly Operacion[] = [
     exito: { codigo: 200, descripcion: 'Producto actualizado.', esquema: ref('Producto') }, e400: 'Datos inválidos.', e404: 'El producto no existe.', e409: 'La categoría está inactiva.',
   },
   {
-    id: 'productos_estado', metodo: 'patch', ruta: '/api/v1/productos/:id/estado', etiqueta: 'Productos', resumen: 'Publicar o desactivar un producto', roles: `${COM} titular`, pipeUuid: true,
+    id: 'productos_estado', metodo: 'patch', ruta: '/api/v1/productos/:id/estado', etiqueta: 'Productos', resumen: 'Publicar o desactivar un producto (el administrador solo puede desactivar: retirar del catálogo)', roles: `${COM} titular; ${ADMIN} (solo DESACTIVAR)`, pipeUuid: true,
     params: { id: 'Identificador del producto.' },
     cuerpo: { descripcion: 'Acción a ejecutar.', esquema: objeto({ accion: { type: 'string', enum: ['PUBLICAR', 'DESACTIVAR'] } }, ['accion']) },
     exito: { codigo: 200, descripcion: 'Producto actualizado.', esquema: ref('Producto') }, e400: 'Acción inválida.', e404: 'El producto no existe.', e409: 'Transición de estado no permitida.',
@@ -304,7 +309,7 @@ export const OPERACIONES: readonly Operacion[] = [
     descripcion: 'Solo productos PUBLICADOS de puestos, comerciantes y categorías activos.',
     consulta: {
       q: 'Texto de búsqueda (hasta 100 caracteres).', categoriaId: 'Filtra por categoría (UUID).', puestoId: 'Filtra por puesto (UUID).', precioMin: 'Precio mínimo (importe con hasta dos decimales).', precioMax: 'Precio máximo (importe con hasta dos decimales).',
-      orden: { descripcion: 'Criterio de orden.', enum: ['recientes', 'precio_asc', 'precio_desc', 'nombre'] }, ...PAG, limite: 'Elementos por página (1–50).',
+      orden: { descripcion: 'Criterio de orden.', enum: ['recientes', 'precio_asc', 'precio_desc', 'nombre'] }, enOferta: 'true: solo productos con promoción vigente.', ...PAG, limite: 'Elementos por página (1–50).',
     },
     exito: { codigo: 200, descripcion: 'Página de productos publicados.', esquema: ref('PaginaCatalogo') }, e400: 'Filtros, orden o paginación inválidos.',
   },
@@ -335,9 +340,41 @@ export const OPERACIONES: readonly Operacion[] = [
     descripcion: 'Aplica un delta atómico al stock físico y genera un movimiento. Un AJUSTE puede ser negativo y exige motivo.', params: { productoId: 'Identificador del producto.' },
     cuerpo: {
       descripcion: 'Movimiento manual.',
-      esquema: objeto({ tipo: { type: 'string', enum: ['INGRESO', 'DEVOLUCION', 'AJUSTE'] }, cantidad: { type: 'integer', description: 'Entero distinto de cero (|cantidad| ≤ 1 000 000); solo el AJUSTE admite negativos.' }, motivo: { type: 'string', maxLength: 200, description: 'Obligatorio en un AJUSTE.' } }, ['tipo', 'cantidad']),
+      esquema: objeto({ tipo: { type: 'string', enum: ['INGRESO', 'DEVOLUCION', 'AJUSTE'] }, cantidad: { type: 'number', multipleOf: 0.001, description: 'Distinta de cero (|cantidad| ≤ 1 000 000). Hasta 3 decimales en kg y L (0.25, 10.5); entera en las demás unidades. Solo el AJUSTE admite negativos.' }, motivo: { type: 'string', maxLength: 200, description: 'Obligatorio en un AJUSTE.' } }, ['tipo', 'cantidad']),
     },
     exito: { codigo: 201, descripcion: 'Existencias resultantes.', esquema: ref('Existencias') }, e400: 'Tipo, cantidad o motivo inválidos.', e404: 'El producto no existe.', e409: 'El ajuste dejaría el stock físico por debajo del reservado.',
+  },
+
+  // ── Promociones ────────────────────────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'promociones_listar', metodo: 'get', ruta: '/api/v1/promociones', etiqueta: 'Promociones', resumen: 'Promociones de mis productos', roles: `${COM}; ${ADMIN} (todas, lectura)`,
+    exito: { codigo: 200, descripcion: 'Promociones de los puestos del comerciante.', esquema: { type: 'array', items: ref('Promocion') } },
+  },
+  {
+    id: 'promociones_obtener', metodo: 'get', ruta: '/api/v1/productos/:productoId/promocion', etiqueta: 'Promociones', resumen: 'Promoción de un producto', roles: `${COM} titular; ${ADMIN} (lectura)`,
+    params: { productoId: 'Identificador del producto.' }, exito: { codigo: 200, descripcion: 'La promoción del producto.', esquema: ref('Promocion') }, e404: 'El producto no existe o no tiene una promoción.',
+  },
+  {
+    id: 'promociones_guardar', metodo: 'put', ruta: '/api/v1/productos/:productoId/promocion', etiqueta: 'Promociones', resumen: 'Poner o cambiar la promoción de un producto', roles: `${COM} titular`,
+    descripcion: 'Una promoción por producto; guardar de nuevo la reemplaza. PRECIO_OFERTA exige un precio menor que el actual. REGALO y DESCUENTO_OTRO exigen una compra mínima y un producto de su mismo puesto (el regalo puede ser el mismo producto).',
+    params: { productoId: 'Identificador del producto.' },
+    cuerpo: {
+      descripcion: 'Datos de la promoción.',
+      esquema: objeto({
+        tipo: { type: 'string', enum: ['PRECIO_OFERTA', 'REGALO', 'DESCUENTO_OTRO'] },
+        precioOferta: { ...importe, description: 'PRECIO_OFERTA: importe en soles con hasta 2 decimales, menor que el precio actual.' },
+        compraMinima: { type: 'number', multipleOf: 0.001, description: 'REGALO y DESCUENTO_OTRO: cantidad del producto que activa la promoción (entera si la unidad es indivisible).' },
+        productoBeneficioId: { ...uuid, description: 'REGALO: producto que se regala. DESCUENTO_OTRO: producto que lleva el descuento. Del mismo puesto.' },
+        cantidadRegalo: { type: 'number', multipleOf: 0.001, description: 'REGALO: cantidad que se regala por cada múltiplo de la compra mínima.' },
+        porcentajeDescuento: { type: 'integer', minimum: 1, maximum: 90, description: 'DESCUENTO_OTRO: porcentaje de descuento.' },
+        vigenteHasta: { ...fecha, description: 'Fin de la promoción (futura). Opcional: sin fecha, no vence.' },
+      }, ['tipo']),
+    },
+    exito: { codigo: 200, descripcion: 'Promoción guardada.', esquema: ref('Promocion') }, e400: 'Datos de la promoción inválidos.', e404: 'El producto no existe.',
+  },
+  {
+    id: 'promociones_quitar', metodo: 'delete', ruta: '/api/v1/productos/:productoId/promocion', etiqueta: 'Promociones', resumen: 'Quitar la promoción de un producto', roles: `${COM} titular`,
+    params: { productoId: 'Identificador del producto.' }, exito: { codigo: 200, descripcion: 'Promoción retirada.', esquema: objeto({ productoId: uuid, promocion: { type: 'object', nullable: true, description: 'Siempre null: el producto quedó sin promoción.' } }, ['productoId', 'promocion']) }, e404: 'El producto no existe o no tenía promoción.',
   },
 
   // ── Carrito ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -348,13 +385,13 @@ export const OPERACIONES: readonly Operacion[] = [
   {
     id: 'carrito_agregar', metodo: 'post', ruta: '/api/v1/carrito/items', etiqueta: 'Carrito', resumen: 'Agregar un producto', roles: 'CLIENTE',
     descripcion: 'Si el producto ya está en el carrito, suma la cantidad. No reserva stock.',
-    cuerpo: { descripcion: 'Producto y cantidad.', esquema: objeto({ productoId: { type: 'string', format: 'uuid' }, cantidad: { type: 'integer', minimum: 1, maximum: 10000 } }, ['productoId', 'cantidad']) },
+    cuerpo: { descripcion: 'Producto y cantidad.', esquema: objeto({ productoId: { type: 'string', format: 'uuid' }, cantidad: { type: 'number', minimum: 0.001, maximum: 10000, multipleOf: 0.001 } }, ['productoId', 'cantidad']) },
     exito: { codigo: 201, descripcion: 'Carrito actualizado.', esquema: ref('Carrito') }, e400: 'Datos inválidos.', e404: 'El producto no está disponible.', e409: 'Stock insuficiente o límite de 50 productos distintos.',
   },
   {
     id: 'carrito_cantidad', metodo: 'patch', ruta: '/api/v1/carrito/items/:productoId', etiqueta: 'Carrito', resumen: 'Fijar la cantidad de un producto', roles: 'CLIENTE',
     params: { productoId: 'Identificador del producto.' },
-    cuerpo: { descripcion: 'Nueva cantidad.', esquema: objeto({ cantidad: { type: 'integer', minimum: 1, maximum: 10000 } }, ['cantidad']) },
+    cuerpo: { descripcion: 'Nueva cantidad.', esquema: objeto({ cantidad: { type: 'number', minimum: 0.001, maximum: 10000, multipleOf: 0.001 } }, ['cantidad']) },
     exito: { codigo: 200, descripcion: 'Carrito actualizado.', esquema: ref('Carrito') }, e400: 'Datos inválidos.', e404: 'El producto no está en el carrito.', e409: 'Stock insuficiente.',
   },
   {
@@ -366,7 +403,7 @@ export const OPERACIONES: readonly Operacion[] = [
     exito: { codigo: 200, descripcion: 'Carrito vacío.', esquema: ref('Carrito') },
   },
 
-  // ── Pedidos (recojo en el puesto y pago presencial; sin cobros en línea) ─────────────────────────────────────────
+  // ── Pedidos (recojo en el puesto; pago presencial o, en PRUEBA, Mercado Pago) ─────────────────────────────────────────
   {
     id: 'pedidos_crear', metodo: 'post', ruta: '/api/v1/pedidos', etiqueta: 'Pedidos', resumen: 'Confirmar el carrito como pedido', roles: 'CLIENTE',
     descripcion:
@@ -407,5 +444,53 @@ export const OPERACIONES: readonly Operacion[] = [
     cuerpo: { descripcion: 'Nuevo estado.', esquema: objeto({ estado: { type: 'string', enum: ['EN_PREPARACION', 'LISTO_PARA_RETIRO', 'ENTREGADO', 'CANCELADO'] } }, ['estado']) },
     exito: { codigo: 200, descripcion: 'Parte del pedido actualizada.', esquema: ref('SubpedidoRecibido') },
     e400: 'Estado inválido.', e404: 'No existe.', e409: 'Transición no permitida o reserva vencida.',
+  },
+  // ── Pagos en línea (ADR-005): Mercado Pago Checkout Pro, SOLO entorno de PRUEBA ───────────────────────────────────
+  {
+    id: 'pagos_disponibilidad', metodo: 'get', ruta: '/api/v1/pagos/disponibilidad', etiqueta: 'Pagos', resumen: '¿Está disponible el pago con Mercado Pago?', publica: true,
+    descripcion: 'Indica si el checkout puede ofrecer Mercado Pago y en qué entorno (solo PRUEBA: dinero simulado). Nunca expone credenciales.',
+    exito: { codigo: 200, descripcion: 'Disponibilidad.', esquema: objeto({ mercadoPago: objeto({ disponible: { type: 'boolean' }, entorno: nulable({ type: 'string', enum: ['PRUEBA'] }) }, ['disponible', 'entorno']) }, ['mercadoPago']) },
+  },
+  {
+    id: 'pagos_iniciar', metodo: 'post', ruta: '/api/v1/pedidos/:id/pago-en-linea', etiqueta: 'Pagos', resumen: 'Pagar mi pedido con Mercado Pago', roles: 'CLIENTE',
+    descripcion:
+      'Crea (o reutiliza) el intento de pago del pedido y su preferencia de Checkout Pro con el total exacto y un ítem por puesto. A lo sumo un intento activo por pedido; el enlace vence antes que la reserva del stock. El pedido NO queda pagado por esto ni por volver del checkout: solo cuando la pasarela confirma la aprobación.',
+    params: { id: 'Identificador del pedido.' },
+    exito: { codigo: 201, descripcion: 'Intento de pago con su enlace de checkout.', esquema: ref('RespuestaPagoEnLinea') },
+    e404: 'No existe o es de otro cliente.', e409: 'Ya pagado, algún puesto ya lo gestiona, la reserva vence pronto o Mercado Pago rechazó la solicitud.', e503: 'Pagos en línea desactivados o Mercado Pago no responde.',
+  },
+  {
+    id: 'pagos_consultar', metodo: 'get', ruta: '/api/v1/pedidos/:id/pago-en-linea', etiqueta: 'Pagos', resumen: 'Estado del pago en línea de mi pedido', roles: 'CLIENTE',
+    params: { id: 'Identificador del pedido.' },
+    exito: { codigo: 200, descripcion: 'Último intento de pago (`pago: null` si nunca se intentó o los pagos en línea están desactivados).', esquema: ref('RespuestaPagoEnLinea') },
+    e404: 'No existe o es de otro cliente.',
+  },
+  {
+    id: 'pagos_verificar', metodo: 'post', ruta: '/api/v1/pedidos/:id/pago-en-linea/verificacion', etiqueta: 'Pagos', resumen: 'Verificar el pago al volver del checkout', roles: 'CLIENTE',
+    descripcion: 'Consulta a la API de Mercado Pago los cobros del intento y aplica su estado real (como el webhook). La URL de retorno nunca cambia el estado por sí sola. Como mucho una consulta cada 10 s por pago.',
+    params: { id: 'Identificador del pedido.' },
+    exito: { codigo: 201, descripcion: 'Intento de pago actualizado.', esquema: ref('RespuestaPagoEnLinea') },
+    e404: 'No existe, es de otro cliente o no tiene pago en línea.', e503: 'Mercado Pago no responde.',
+  },
+  {
+    id: 'pagos_webhook_mercado_pago', metodo: 'post', ruta: '/api/v1/pagos/webhooks/mercado-pago', etiqueta: 'Pagos', resumen: 'Notificaciones de Mercado Pago (webhook firmado)', publica: true,
+    descripcion:
+      'Sin sesión pero FIRMADO: se valida `x-signature` (HMAC-SHA256 de `id:[data.id];request-id:[x-request-id];ts:[ts];` con la clave secreta) y una firma ausente, falsa o antigua responde 401 sin consultar nada. Cada `x-request-id` se procesa una vez. El estado se obtiene consultando el pago a la API, nunca del cuerpo.',
+    consulta: { 'data.id': 'Id del recurso notificado (se usa en la firma).', type: 'Tipo de notificación (p. ej. payment).' },
+    cuerpo: { descripcion: 'Notificación de Mercado Pago (solo se usan `type` y `data.id`).', esquema: objeto({ type: { type: 'string' }, action: { type: 'string' }, data: objeto({ id: { type: 'string' } }) }) },
+    exito: { codigo: 201, descripcion: 'Notificación recibida (Mercado Pago acepta 200 o 201).', esquema: objeto({ recibido: { type: 'boolean' } }, ['recibido']) },
+    e400: 'Cuerpo no JSON.', e503: 'Mercado Pago no responde (la notificación se reintentará).',
+  },
+  {
+    id: 'pagos_admin_listar', metodo: 'get', ruta: '/api/v1/admin/pagos', etiqueta: 'Pagos', resumen: 'Pagos en línea (administración)', roles: ADMIN,
+    consulta: { estado: { descripcion: 'Filtrar por estado.', enum: ESTADOS_PAGO }, ...PAG },
+    exito: { codigo: 200, descripcion: 'Intentos de pago, del más reciente al más antiguo (sin datos personales ni credenciales).', esquema: objeto({ datos: arr(ref('PagoEnLinea')), pagina: { type: 'integer' }, limite: { type: 'integer' }, total: { type: 'integer' }, totalPaginas: { type: 'integer' } }) },
+    e400: 'Filtros inválidos.',
+  },
+  {
+    id: 'pagos_admin_conciliar', metodo: 'post', ruta: '/api/v1/admin/pagos/conciliacion', etiqueta: 'Pagos', resumen: 'Conciliar pagos ahora', roles: ADMIN,
+    descripcion: 'Ejecuta la conciliación periódica: consulta los intentos en curso, cierra los vencidos, solicita las devoluciones de partes canceladas y envía los reembolsos pendientes.',
+    exito: { codigo: 201, descripcion: 'Resumen de la conciliación.', esquema: { type: 'object' } },
+    e503: 'Mercado Pago no responde.',
   },
 ];

@@ -1,7 +1,7 @@
 import { ErrorDeValidacion, ErrorNoEncontrado } from '../../../../shared/domain/errors.js';
 import { Precio } from '../../../../shared/domain/precio.js';
 import { esUuid, paginar, type Pagina } from '../../../../shared/application/paginacion.js';
-import type { CatalogoDetallesRepository, CatalogoRepository, DisponibilidadPort, OrdenCatalogo, ProductoCatalogo, ProductoCatalogoPublico } from '../ports/catalogo.repository.js';
+import type { CatalogoDetallesRepository, CatalogoRepository, DisponibilidadPort, OfertaPublica, OfertasPort, OrdenCatalogo, ProductoCatalogo, ProductoCatalogoPublico } from '../ports/catalogo.repository.js';
 
 const ORDENES: OrdenCatalogo[] = ['recientes', 'precio_asc', 'precio_desc', 'nombre'];
 
@@ -12,6 +12,8 @@ export interface ConsultaCatalogo {
   precioMin?: unknown;
   precioMax?: unknown;
   orden?: string;
+  /** «true»: solo productos con promoción vigente. */
+  enOferta?: unknown;
   pagina?: number;
   limite?: number;
 }
@@ -40,6 +42,7 @@ export class ConsultarCatalogo {
       puestoId: c.puestoId,
       precioMinCentimos: min,
       precioMaxCentimos: max,
+      soloOfertas: c.enOferta === true || c.enOferta === 'true' || c.enOferta === '1',
       orden,
       limite,
       desplazamiento,
@@ -82,6 +85,24 @@ export class AgregarDisponibilidad {
       return productos;
     }
     return productos.map((p) => ({ ...p, disponible: (unidades.get(p.id) ?? 0) > 0 }));
+  }
+}
+
+/**
+ * Añade la promoción vigente (precio de oferta, regalo o descuento en otro producto) a los productos públicos. Si la consulta
+ * falla, devuelve los productos sin el campo: nunca se inventa una oferta.
+ */
+export class AgregarOfertas {
+  constructor(private readonly ofertas: OfertasPort) {}
+
+  async ejecutar<T extends ProductoCatalogo>(productos: T[]): Promise<(T & { oferta?: OfertaPublica })[]> {
+    if (productos.length === 0) return [];
+    try {
+      const mapa = await this.ofertas.vigentesDe(productos.map((p) => ({ id: p.id, precioCentimos: Precio.desde(p.precio).centimos })));
+      return productos.map((p) => (mapa.has(p.id) ? { ...p, oferta: mapa.get(p.id)! } : p));
+    } catch {
+      return productos;
+    }
   }
 }
 

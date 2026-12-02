@@ -27,6 +27,8 @@ import { ALMACEN_ARCHIVOS } from '../../src/shared/application/ports/almacen-arc
 import type { Rol } from '../../src/shared/domain/actor.js';
 import { ErrorNoAutenticado } from '../../src/shared/domain/errors.js';
 import { PrismaService } from '../../src/shared/infrastructure/prisma/prisma.service.js';
+import { PROMOCION_REPOSITORY } from '../../src/modules/promotions/application/ports/ports.js';
+import { PromocionesEnMemoria } from '../../src/modules/promotions/application/use-cases/test-doubles.js';
 import { AsignacionesEnMemoria } from '../../src/modules/merchants/application/use-cases/test-doubles.js';
 import { GESTION_SUBPEDIDOS_REPOSITORY } from '../../src/modules/orders/application/ports/gestion.ports.js';
 import { PEDIDO_REPOSITORY } from '../../src/modules/orders/application/ports/pedido.repository.js';
@@ -80,6 +82,10 @@ export async function crearAppEnMemoria(configurar?: (app: INestApplication) => 
   producto.agregarImagen({ id: uid(601), ruta: `${producto.id}/${uid(601)}.png` });
   await productos.guardar(producto);
 
+  const promociones = new PromocionesEnMemoria((pid) => {
+    const p = productos.datos.get(pid);
+    return p ? { nombre: p.nombre, unidadVenta: p.unidadVenta, presentacion: p.presentacion, precioCentimos: p.precio.centimos } : undefined;
+  });
   const modulo = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService).useValue({})
     .overrideProvider(USUARIO_REPOSITORY).useValue(usuarios)
@@ -123,6 +129,7 @@ export async function crearAppEnMemoria(configurar?: (app: INestApplication) => 
     })
     .overrideProvider(CATEGORIA_REPOSITORY).useValue(categorias)
     .overrideProvider(PRODUCTO_REPOSITORY).useValue(productos)
+    .overrideProvider(PROMOCION_REPOSITORY).useValue(promociones)
     .overrideProvider(INVENTARIO_REPOSITORY).useValue(inventario)
     .overrideProvider(CARRITO_REPOSITORY).useValue(carritos)
     .overrideProvider(CATALOGO_REPOSITORY).useValue({
@@ -145,5 +152,5 @@ export async function crearAppEnMemoria(configurar?: (app: INestApplication) => 
   const app: INestApplication = modulo.createNestApplication();
   configurar?.(app);
   await app.init();
-  return { app, usuarios, comerciantes, puestos, asignaciones, categorias, productos, inventario, carritos, ids: { comercianteA: A.id, comercianteB: B.id, puestoA: uid(301), puestoB: uid(302), categoria: categoria.id, producto: producto.id, imagen: uid(601) } };
+  return { app, usuarios, comerciantes, puestos, asignaciones, categorias, productos, inventario, carritos, promociones, ids: { comercianteA: A.id, comercianteB: B.id, puestoA: uid(301), puestoB: uid(302), categoria: categoria.id, producto: producto.id, imagen: uid(601) } };
 }

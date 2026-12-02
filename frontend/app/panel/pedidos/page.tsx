@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { Aviso, Cargando, Contenedor, Paginacion, claseBoton } from "@/components/comun";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
 import { InsigniaPedido } from "@/components/pedidos/PedidoVista";
 import { ErrorApi, cambiarEstadoPedidoPuesto, listarPedidosRecibidos } from "@/lib/api";
 import { precioTexto, unidadCorta } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
+import { rutaPanel } from "@/lib/panel";
 import { type Accion, accionesDelPuesto, fechaPedido } from "@/lib/pedidos";
 import type { Perfil, SubpedidoRecibido } from "@/lib/tipos";
+
+const RUTA: Miga[] = [{ texto: "Pedidos" }];
 
 const FILTROS = [
   { valor: "ACTIVOS", texto: "Por atender" },
@@ -24,7 +28,7 @@ const FILTROS = [
  */
 export default function PanelPedidos() {
   return (
-    <Acceso roles={["COMERCIANTE", "TRABAJADOR_PUESTO", "ADMINISTRADOR"]} titulo="Pedidos">
+    <Acceso roles={["COMERCIANTE", "TRABAJADOR_PUESTO", "ADMINISTRADOR"]} titulo="Pedidos" ruta={RUTA}>
       {(perfil) => <Pedidos perfil={perfil} />}
     </Acceso>
   );
@@ -37,7 +41,7 @@ function Pedidos({ perfil }: { perfil: Perfil }) {
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
 
   return (
-    <Contenedor titulo="Pedidos del puesto">
+    <Contenedor titulo="Pedidos del puesto" ruta={rutaPanel(perfil.rol, RUTA)}>
       <p className="mb-5 max-w-2xl text-sm text-tinta-media">
         {perfil.rol === "ADMINISTRADOR"
           ? "Consulta de los pedidos de todos los puestos. Cada puesto gestiona los suyos."
@@ -85,7 +89,7 @@ function Pedidos({ perfil }: { perfil: Perfil }) {
 function Tarjeta({ s, perfil, alTerminar }: { s: SubpedidoRecibido; perfil: Perfil; alTerminar: (texto: string, ok: boolean) => void }) {
   const [pendiente, setPendiente] = useState<Accion | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const acciones = accionesDelPuesto(s.estado, perfil.rol, s.subtotal);
+  const acciones = accionesDelPuesto(s.estado, perfil.rol, s.subtotal, s.pago);
 
   async function ejecutar(a: Accion) {
     setOcupado(true);
@@ -93,7 +97,9 @@ function Tarjeta({ s, perfil, alTerminar }: { s: SubpedidoRecibido; perfil: Perf
       await cambiarEstadoPedidoPuesto(s.id, a.estado);
       alTerminar(
         a.estado === "ENTREGADO"
-          ? `Pedido ${s.pedido.codigo} entregado y cobrado (${precioTexto(s.subtotal)}).`
+          ? s.pago === "PAGADO_EN_LINEA"
+            ? `Pedido ${s.pedido.codigo} entregado (ya estaba pagado con Mercado Pago).`
+            : `Pedido ${s.pedido.codigo} entregado y cobrado (${precioTexto(s.subtotal)}).`
           : a.estado === "CANCELADO"
             ? `Pedido ${s.pedido.codigo} cancelado: el stock volvió al puesto.`
             : `Pedido ${s.pedido.codigo} actualizado.`,
@@ -120,16 +126,26 @@ function Tarjeta({ s, perfil, alTerminar }: { s: SubpedidoRecibido; perfil: Perf
       </div>
       <ul className="mt-3 flex-1 divide-y divide-crema-200 text-sm">
         {s.lineas.map((l) => (
-          <li key={l.productoId} className="flex justify-between gap-3 py-1.5">
+          <li key={`${l.productoId}-${l.regalo ? "r" : "c"}`} className="flex justify-between gap-3 py-1.5">
             <span className="text-tinta">
               <span className="font-semibold tabular-nums">{l.cantidad} {unidadCorta(l.unidadVenta)}</span> {l.nombre}
+              {l.regalo && <span className="ml-2 rounded-full bg-marca-600 px-2 py-0.5 text-xs font-bold text-white">Regalo: entregar sin cobrar</span>}
+              {l.promocion && !l.regalo && <span className="ml-2 text-xs font-medium text-marca-800">{l.promocion}</span>}
             </span>
-            <span className="shrink-0 tabular-nums text-tinta-media">{precioTexto(l.subtotal)}</span>
+            <span className="shrink-0 tabular-nums text-tinta-media">{l.regalo ? "Gratis" : precioTexto(l.subtotal)}</span>
           </li>
         ))}
       </ul>
       <p className="mt-2 flex justify-between border-t border-crema-200 pt-3 text-sm font-semibold text-tinta">
-        {s.pago === "COBRADO_EN_PUESTO" ? "Cobrado" : s.pago === "SIN_COBRO" ? "Sin cobro" : "A cobrar al entregar"}
+        {
+          {
+            COBRADO_EN_PUESTO: "Cobrado",
+            SIN_COBRO: "Sin cobro",
+            PENDIENTE_EN_PUESTO: "A cobrar al entregar",
+            PAGADO_EN_LINEA: "Pagado en línea: no cobrar",
+            REEMBOLSO_EN_LINEA: "Se devuelve al cliente",
+          }[s.pago]
+        }
         <span className="tabular-nums">{precioTexto(s.subtotal)}</span>
       </p>
       {acciones.length > 0 && (

@@ -6,6 +6,7 @@ import { Aviso, claseBoton } from "@/components/comun";
 import { IconoBolsa } from "@/components/iconos";
 import { agregarAlCarrito } from "@/lib/api";
 import { MAX_CANTIDAD, mensajeErrorCarrito, validarCantidad } from "@/lib/carrito";
+import { cantidadMinima, esFraccionable, nombreUnidadPlural, pasoCantidad, restarCantidades, sumarCantidades, textoNumero } from "@/lib/cantidades";
 import { precioTexto } from "@/lib/formato";
 import { useSesion } from "@/lib/hooks";
 import type { Carrito } from "@/lib/tipos";
@@ -19,7 +20,7 @@ const claseBotonPaso =
  * de ancho completo. Ocultar o mostrar controles según el rol es solo experiencia de usuario: el servidor autoriza cada
  * operación y decide el stock (un 409 muestra su mensaje).
  */
-export function ComprarProducto({ productoId, agotado = false }: { productoId: string; agotado?: boolean }) {
+export function ComprarProducto({ productoId, agotado = false, unidadVenta }: { productoId: string; agotado?: boolean; unidadVenta?: string }) {
   const sesion = useSesion();
   const sesionCaducada = useSesionCaducada();
   const idCantidad = useId();
@@ -45,17 +46,22 @@ export function ComprarProducto({ productoId, agotado = false }: { productoId: s
   }
   if (sesion.estado === "otro") return <Aviso tipo="info">Solo los clientes compran en el marketplace.</Aviso>;
 
-  const n = Number(cantidad);
-  const paso = (d: number) => {
-    const base = Number.isInteger(n) && n >= 1 ? n : 1;
-    setCantidad(String(Math.min(MAX_CANTIDAD, Math.max(1, base + d))));
+  // Peso y volumen: botones de un cuarto (kg o L); el resto de unidades, de uno en uno. Se puede escribir cualquier valor válido.
+  const n = Number(cantidad.replace(",", "."));
+  const saltoBase = pasoCantidad(unidadVenta);
+  const minimo = cantidadMinima(unidadVenta);
+  const paso = (d: 1 | -1) => {
+    const base = Number.isFinite(n) && n >= minimo ? n : minimo;
+    const siguiente = d > 0 ? sumarCantidades(base, saltoBase) : restarCantidades(base, saltoBase);
+    setCantidad(textoNumero(Math.min(MAX_CANTIDAD, Math.max(minimo, siguiente))));
     setAgregado(null);
   };
+  const unidadTexto = nombreUnidadPlural(unidadVenta);
 
   async function agregar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (enviando) return;
-    const v = validarCantidad(cantidad);
+    const v = validarCantidad(cantidad, unidadVenta);
     setAgregado(null);
     if (!v.ok) return setError(v.mensaje);
     setError(null);
@@ -77,13 +83,13 @@ export function ComprarProducto({ productoId, agotado = false }: { productoId: s
             Cantidad
           </label>
           <div className="flex items-center overflow-hidden rounded-xl bg-crema-100 ring-1 ring-crema-200 focus-within:ring-2 focus-within:ring-marca-500">
-            <button type="button" onClick={() => paso(-1)} disabled={enviando || n <= 1} aria-label="Disminuir cantidad" className={claseBotonPaso}>
+            <button type="button" onClick={() => paso(-1)} disabled={enviando || !(n > minimo)} aria-label="Disminuir cantidad" className={claseBotonPaso}>
               −
             </button>
             <input
               id={idCantidad}
               name="cantidad"
-              inputMode="numeric"
+              inputMode={esFraccionable(unidadVenta) ? "decimal" : "numeric"}
               autoComplete="off"
               value={cantidad}
               onChange={(e) => {
@@ -91,12 +97,13 @@ export function ComprarProducto({ productoId, agotado = false }: { productoId: s
                 setAgregado(null);
               }}
               disabled={enviando}
-              className="h-12 w-14 bg-transparent text-center text-lg font-bold tabular-nums text-tinta focus:outline-none"
+              className={`h-12 bg-transparent text-center text-lg font-bold tabular-nums text-tinta focus:outline-none ${esFraccionable(unidadVenta) ? "w-20" : "w-14"}`}
             />
             <button type="button" onClick={() => paso(1)} disabled={enviando || n >= MAX_CANTIDAD} aria-label="Aumentar cantidad" className={claseBotonPaso}>
               +
             </button>
           </div>
+          {unidadTexto && <p className="mt-1 text-xs text-tinta-suave">{esFraccionable(unidadVenta) ? `En ${unidadTexto}: puede usar decimales (por ejemplo 1.5).` : `En ${unidadTexto}.`}</p>}
         </div>
         <button type="submit" className={`${claseBoton("primario")} h-12 flex-1 gap-2 text-base active:scale-[0.98]`} disabled={enviando}>
           {enviando ? (

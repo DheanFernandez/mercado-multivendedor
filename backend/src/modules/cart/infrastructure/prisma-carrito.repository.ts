@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { cantidadDesdeColumna, textoCanonico as dec } from '../../../shared/domain/cantidad.js';
 import { UnidadDeTrabajoRequeridaError } from '../../../shared/domain/unidad-de-trabajo.error.js';
 import { type ClienteTransaccional, transaccionVigente } from '../../../shared/infrastructure/prisma/contexto-transaccional.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
@@ -31,7 +32,7 @@ export class PrismaCarritoRepository implements CarritoRepository {
       orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
       select: { productoId: true, puestoId: true, cantidad: true },
     });
-    return filas;
+    return filas.map((f) => ({ productoId: f.productoId, puestoId: f.puestoId, cantidad: cantidadDesdeColumna(f.cantidad) }));
   }
 
   agregar(c: { usuarioId: string; productoId: string; puestoId: string; cantidad: number; tope: number; maxItems: number }): Promise<ResultadoAgregar> {
@@ -51,18 +52,18 @@ export class PrismaCarritoRepository implements CarritoRepository {
 
         const filas = await tx.$queryRaw<{ cantidad: number }[]>`
           INSERT INTO carrito_items (id, carrito_id, producto_id, puesto_id, cantidad)
-          VALUES (gen_random_uuid(), ${carritoId}::uuid, ${c.productoId}::uuid, ${c.puestoId}::uuid, ${c.cantidad}::int)
+          VALUES (gen_random_uuid(), ${carritoId}::uuid, ${c.productoId}::uuid, ${c.puestoId}::uuid, ${dec(c.cantidad)}::numeric(12,3))
           ON CONFLICT (carrito_id, producto_id) DO UPDATE
             SET cantidad = carrito_items.cantidad + EXCLUDED.cantidad, actualizado_en = now()
-            WHERE carrito_items.cantidad + EXCLUDED.cantidad <= ${c.tope}::int
-          RETURNING cantidad`;
+            WHERE carrito_items.cantidad + EXCLUDED.cantidad <= ${dec(c.tope)}::numeric(12,3)
+          RETURNING cantidad::float8 AS cantidad`;
         return filas.length === 0 ? { resultado: 'SUPERA_TOPE' } : { resultado: 'AGREGADO', cantidad: filas[0]!.cantidad };
     });
   }
 
   async fijarCantidad(c: { usuarioId: string; productoId: string; cantidad: number }): Promise<boolean> {
     const n = await this.prisma.$executeRaw`
-      UPDATE carrito_items SET cantidad = ${c.cantidad}::int, actualizado_en = now()
+      UPDATE carrito_items SET cantidad = ${dec(c.cantidad)}::numeric(12,3), actualizado_en = now()
       WHERE producto_id = ${c.productoId}::uuid
         AND carrito_id = (SELECT id FROM carritos WHERE usuario_id = ${c.usuarioId}::uuid)`;
     return n > 0;
@@ -86,7 +87,7 @@ export class PrismaCarritoRepository implements CarritoRepository {
     if (!carrito) return { carritoId: null, items: [] };
     // Las filas se bloquean en el orden devuelto (por producto): un orden fijo evita interbloqueos entre unidades.
     const items = await tx.$queryRaw<ItemGuardado[]>`
-      SELECT producto_id::text AS "productoId", puesto_id::text AS "puestoId", cantidad
+      SELECT producto_id::text AS "productoId", puesto_id::text AS "puestoId", cantidad::float8 AS cantidad
       FROM carrito_items WHERE carrito_id = ${carrito.id}::uuid ORDER BY producto_id FOR UPDATE`;
     return { carritoId: carrito.id, items };
   }

@@ -9,12 +9,14 @@ export interface ProductoCatalogo {
   presentacion: string | null;
   categoria: { id: string; nombre: string; slug: string };
   puesto: { id: string; codigo: string; nombre: string };
-  imagenes: { ruta: string; textoAlternativo: string | null; orden: number }[];
+  imagenes: { ruta: string; textoAlternativo: string | null; orden: number; ilustrativa?: boolean }[];
 }
 
 export type OrdenCatalogo = 'recientes' | 'precio_asc' | 'precio_desc' | 'nombre';
 
 export interface FiltroCatalogo {
+  /** Solo productos con una promoción activa y sin vencer. */
+  soloOfertas?: boolean;
   texto?: string;
   categoriaId?: string;
   puestoId?: string;
@@ -43,8 +45,31 @@ export interface DisponibilidadPort {
 
 export const DISPONIBILIDAD_PORT = Symbol('DISPONIBILIDAD_PORT');
 
-/** Producto del catálogo público con su disponibilidad (campo opcional: falta si no se pudo consultar). */
-export type ProductoCatalogoPublico = ProductoCatalogo & { disponible?: boolean };
+/**
+ * Promoción vigente que ve el público. PRECIO_OFERTA: precio rebajado. REGALO: al comprar `compraMinima` se entrega `cantidadRegalo`
+ * del producto `beneficio`. DESCUENTO_OTRO: al comprar `compraMinima`, `beneficio` lleva `porcentajeDescuento` %.
+ */
+export interface OfertaPublica {
+  tipo: 'PRECIO_OFERTA' | 'REGALO' | 'DESCUENTO_OTRO';
+  /** Importe en soles con dos decimales («6.90»). */
+  precioOferta?: string;
+  porcentajeAhorro?: number;
+  compraMinima?: number;
+  cantidadRegalo?: number;
+  porcentajeDescuento?: number;
+  beneficio?: { productoId: string; nombre: string; unidadVenta: string };
+  vigenteHasta: Date | null;
+}
+
+/** Producto del catálogo público con su disponibilidad y su promoción (campos opcionales: faltan si no se pudieron consultar). */
+export type ProductoCatalogoPublico = ProductoCatalogo & { disponible?: boolean; oferta?: OfertaPublica };
+
+/** Puerto hacia Promociones: promociones vigentes de varios productos, dado su precio actual. */
+export interface OfertasPort {
+  vigentesDe(productos: readonly { id: string; precioCentimos: number }[]): Promise<Map<string, OfertaPublica>>;
+}
+
+export const OFERTAS_PORT = Symbol('OFERTAS_PORT');
 
 /**
  * Lectura en lote por identificadores. Es un puerto APARTE de `CatalogoRepository` (segregación de interfaces): lo usa

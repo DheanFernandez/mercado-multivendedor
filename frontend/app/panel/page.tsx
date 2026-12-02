@@ -21,7 +21,7 @@ const SECCIONES: Record<Exclude<Rol, "CLIENTE">, Seccion[]> = {
     { href: "/panel/puestos", titulo: "Puestos y trabajadores", texto: "Registre puestos, asígnelos a su comerciante y gestione quién trabaja en cada uno.", icono: IconoCuadricula },
     { href: "/panel/usuarios", titulo: "Usuarios y permisos", texto: "Invite cuentas, cambie su rol y desactive el acceso.", icono: IconoUsuario },
     { href: "/panel/categorias", titulo: "Categorías", texto: "Cree y ordene las categorías que usan todos los puestos.", icono: IconoEtiqueta },
-    { href: "/panel/productos", titulo: "Productos", texto: "Supervise los productos de todos los puestos (solo lectura).", icono: IconoCanasta },
+    { href: "/panel/productos", titulo: "Productos", texto: "Supervise los productos de todos los puestos y quite del catálogo los que no correspondan.", icono: IconoCanasta },
     { href: "/panel/inventario", titulo: "Inventario", texto: "Consulte existencias y movimientos de todos los puestos (solo lectura).", icono: IconoVisto },
     { href: "/panel/pedidos", titulo: "Pedidos", texto: "Consulte los pedidos de todos los puestos y su avance (solo lectura).", icono: IconoBolsa },
   ],

@@ -12,18 +12,33 @@ import type { Subpedido } from '../domain/subpedido.entity.js';
 export const importe = (c: number) => `${Math.trunc(c / 100)}.${String(c % 100).padStart(2, '0')}`;
 
 /**
- * Checkout mínimo (2026-11-30): una sola modalidad y un solo método. El pago NO se registra en línea: el puesto marca
- * ENTREGADO al entregar y cobrar. Ninguna respuesta afirma que un pedido esté pagado antes de eso.
+ * Checkout (2026-11-30): una sola modalidad. Por defecto el pago es presencial: el puesto marca ENTREGADO al entregar y
+ * cobrar. Desde 2026-12-02 el cliente puede pagar con Mercado Pago (solo entorno de PRUEBA): el pedido solo figura como
+ * pagado cuando el módulo Pagos confirmó la aprobación consultando la API de la pasarela (nunca por la URL de retorno).
  */
 export const MODALIDAD = 'RECOJO_EN_PUESTO';
 export const METODO_PAGO = 'PRESENCIAL_AL_RECOGER';
+export const METODO_PAGO_EN_LINEA = 'MERCADO_PAGO';
+
+/** El subpedido llegó a PAGO_APROBADO: lo pagó la pasarela en línea (lo confirma el módulo Pagos tras consultar la API). */
+const pagadoEnLinea = (s: Subpedido) => s.historial.some((h) => h.estadoNuevo === 'PAGO_APROBADO');
+
+/**
+ * Estado del cobro de la parte de un puesto:
+ * - Pago presencial: COBRADO_EN_PUESTO solo cuando el puesto registró la entrega; mientras tanto PENDIENTE_EN_PUESTO.
+ * - Pago en línea aprobado: PAGADO_EN_LINEA; si después se canceló o venció, REEMBOLSO_EN_LINEA (se devuelve su subtotal).
+ */
+export const estadoCobro = (s: Subpedido) => {
+  const cerrado = s.estado === 'CANCELADO' || s.estado === 'EXPIRADO';
+  if (pagadoEnLinea(s)) return cerrado ? 'REEMBOLSO_EN_LINEA' : 'PAGADO_EN_LINEA';
+  return s.estado === 'ENTREGADO' ? 'COBRADO_EN_PUESTO' : cerrado ? 'SIN_COBRO' : 'PENDIENTE_EN_PUESTO';
+};
 
 const vistaSubpedido = (s: Subpedido) => ({
   id: s.id,
   puesto: { id: s.puestoId, codigo: s.puesto.codigo, nombre: s.puesto.nombre },
   estado: s.estado,
-  /** COBRADO_EN_PUESTO solo cuando el puesto registró la entrega; mientras tanto el pago está pendiente. */
-  pago: s.estado === 'ENTREGADO' ? 'COBRADO_EN_PUESTO' : s.estado === 'CANCELADO' || s.estado === 'EXPIRADO' ? 'SIN_COBRO' : 'PENDIENTE_EN_PUESTO',
+  pago: estadoCobro(s),
   subtotal: importe(s.subtotalCentimos),
   lineas: s.lineas.map((l) => ({
     productoId: l.productoId,
@@ -33,6 +48,10 @@ const vistaSubpedido = (s: Subpedido) => ({
     cantidad: l.cantidad,
     precioUnitario: importe(l.precioUnitarioCentimos),
     subtotal: importe(l.subtotalCentimos),
+    /** Precio antes de la promoción (null si no hubo). */
+    precioLista: l.precioListaCentimos === null ? null : importe(l.precioListaCentimos),
+    promocion: l.promocion,
+    regalo: l.esRegalo,
   })),
   historial: s.historial.map((h) => ({ estadoAnterior: h.estadoAnterior, estadoNuevo: h.estadoNuevo, origen: h.origen, creadoEn: h.creadoEn })),
 });
@@ -44,7 +63,8 @@ export const vistaPedido = (p: Pedido) => ({
   recogerAntesDe: p.reservaVenceEn,
   estadoGeneral: p.estadoGeneral,
   modalidad: MODALIDAD,
-  metodoPago: METODO_PAGO,
+  /** MERCADO_PAGO cuando el pago en línea fue aprobado; si no, el pago es presencial al recoger. */
+  metodoPago: p.subpedidos.some(pagadoEnLinea) ? METODO_PAGO_EN_LINEA : METODO_PAGO,
   total: importe(p.totalCentimos),
   subpedidos: p.subpedidos.map(vistaSubpedido),
 });

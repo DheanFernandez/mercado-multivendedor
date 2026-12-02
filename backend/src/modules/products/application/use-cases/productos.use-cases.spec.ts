@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Rol, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido, ErrorServicioNoDisponible } from '../../../../shared/domain/errors.js';
-import { CategoriaDuplicadaError, CategoriaInactivaError, CategoriaNoEncontradaError, ImagenNoEncontradaError, LimiteImagenesError, ProductoNoEncontradoError, PuestoNoEncontradoError, PuestoNoOperativoError } from '../../domain/errors.js';
+import { CategoriaDuplicadaError, CategoriaInactivaError, CategoriaNoEncontradaError, ImagenNoEncontradaError, LimiteImagenesError, ProductoNoEncontradoError, PuestoNoEncontradoError, PuestoNoOperativoError, TransicionProductoInvalidaError } from '../../domain/errors.js';
 import { ActualizarCategoria, CambiarDisponibilidadCategoria, CrearCategoria, ListarCategorias } from './categorias.use-cases.js';
 import {
   ActualizarProducto, CambiarEstadoProducto, CrearProducto, EliminarImagenProducto, ListarProductosGestion, ObtenerProductoGestion, SubirImagenProducto,
@@ -144,6 +144,45 @@ describe('ActualizarProducto y CambiarEstadoProducto', () => {
     }
     expect(e.productos.datos.get(p.id)!.nombre).toBe('Papa');
     expect(e.productos.datos.get(p.id)!.estado).toBe('BORRADOR');
+  });
+
+  describe('retirar del catálogo (el administrador solo puede desactivar)', () => {
+    it('el administrador retira cualquier producto, esté publicado o en borrador, sin ser titular', async () => {
+      const e = await escenario();
+      const publicado = await e.crear.ejecutar(e.datos(), ana);
+      await e.estado.ejecutar(publicado.id, 'PUBLICAR', ana);
+      const borrador = await e.crear.ejecutar(e.datos({ puestoId: PUESTO_B, nombre: 'Mango' }), beto);
+      expect((await e.estado.ejecutar(publicado.id, 'DESACTIVAR', admin)).estado).toBe('DESACTIVADO');
+      expect((await e.estado.ejecutar(borrador.id, 'DESACTIVAR', admin)).estado).toBe('DESACTIVADO');
+      expect(e.productos.datos.get(publicado.id)!.estado).toBe('DESACTIVADO');
+    });
+
+    it('el administrador NO publica ni edita: solo retira', async () => {
+      const e = await escenario();
+      const p = await e.crear.ejecutar(e.datos(), ana);
+      await expect(e.estado.ejecutar(p.id, 'PUBLICAR', admin)).rejects.toBeInstanceOf(ErrorProhibido);
+      await expect(e.actualizar.ejecutar(p.id, { nombre: 'Cambiado' }, admin)).rejects.toBeInstanceOf(ErrorProhibido);
+      expect(e.productos.datos.get(p.id)).toMatchObject({ estado: 'BORRADOR', nombre: 'Papa' });
+    });
+
+    it('un producto ya desactivado, inexistente o con id mal formado se rechaza', async () => {
+      const e = await escenario();
+      const p = await e.crear.ejecutar(e.datos(), ana);
+      await e.estado.ejecutar(p.id, 'DESACTIVAR', admin);
+      await expect(e.estado.ejecutar(p.id, 'DESACTIVAR', admin)).rejects.toBeInstanceOf(TransicionProductoInvalidaError);
+      await expect(e.estado.ejecutar(id(999), 'DESACTIVAR', admin)).rejects.toBeInstanceOf(ProductoNoEncontradoError);
+      await expect(e.estado.ejecutar('no-uuid', 'DESACTIVAR', admin)).rejects.toBeInstanceOf(ProductoNoEncontradoError);
+      await expect(e.estado.ejecutar(p.id, 'ELIMINAR' as never, admin)).rejects.toBeInstanceOf(ErrorProhibido); // solo DESACTIVAR; se autoriza antes de validar
+    });
+
+    it('clientes, trabajadores y comerciantes ajenos siguen sin poder retirar productos de otros', async () => {
+      const e = await escenario();
+      const p = await e.crear.ejecutar(e.datos(), ana);
+      for (const actor of [cliente, teo, beto, sinPuestos]) {
+        await expect(e.estado.ejecutar(p.id, 'DESACTIVAR', actor)).rejects.toBeInstanceOf(ErrorProhibido);
+      }
+      expect(e.productos.datos.get(p.id)!.estado).toBe('BORRADOR');
+    });
   });
 
   it('producto inexistente o id mal formado → no encontrado', async () => {
@@ -334,7 +373,7 @@ describe('Procedencia de las fotografías (spec 007, CA-UI-13)', () => {
       { procedencia: 'PROPIA' },
       { procedencia: 'PROPIA', confirmacion: 'false' },
       { confirmacion: 'true' },
-      { procedencia: 'ILUSTRATIVA', confirmacion: 'true' },
+      { procedencia: 'FOTO_DE_INTERNET', confirmacion: 'true' },
       { procedencia: 'AUTORIZADA', confirmacion: 'true' },
       { procedencia: 'AUTORIZADA', detalleProcedencia: ' x ', confirmacion: 'true' },
       { procedencia: 'PROPIA', detalleProcedencia: 'x'.repeat(301), confirmacion: 'true' },
@@ -343,6 +382,36 @@ describe('Procedencia de las fotografías (spec 007, CA-UI-13)', () => {
     }
     expect(e.almacen.archivos.size).toBe(0);
     expect((await e.obtener.ejecutar(p.id, ana)).imagenes).toHaveLength(0);
+  });
+
+  it('una imagen generada con IA solo puede registrarse como ILUSTRATIVA: nunca como foto propia ni autorizada', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    // PNG con el metadato IPTC que declara «creada por un modelo de IA» (lo incrustan las herramientas generativas).
+    const xmp = Buffer.from('<x:xmpmeta><Iptc4xmpExt:DigitalSourceType>http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia</Iptc4xmpExt:DigitalSourceType></x:xmpmeta>');
+    const ia = Buffer.concat([PNG, xmp]);
+    for (const extra of [PROPIA, { procedencia: 'AUTORIZADA', detalleProcedencia: 'Permiso del autor', confirmacion: 'true' }]) {
+      await expect(e.subir.ejecutar(p.id, { contenido: ia, tipoMime: 'image/png', ...extra }, ana)).rejects.toThrow(/inteligencia artificial/);
+    }
+    expect(e.almacen.archivos.size).toBe(0);
+    const r = await e.subir.ejecutar(p.id, { contenido: ia, tipoMime: 'image/png', procedencia: 'ILUSTRATIVA', confirmacion: 'true' }, ana);
+    expect(r.imagenes[0].procedencia).toMatchObject({ tipo: 'ILUSTRATIVA', detalle: null, declaradaPorId: ana.id });
+  });
+
+  it('otras marcas de herramientas generativas (Midjourney, Stable Diffusion, C2PA) también se detectan', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    for (const marca of ['Midjourney Job ID', 'parameters a avocado Negative prompt: blurry Steps: 20', 'urn:c2pa.actions Made with AI']) {
+      const contenido = Buffer.concat([PNG, Buffer.from(marca)]);
+      await expect(e.subir.ejecutar(p.id, { contenido, tipoMime: 'image/png', ...PROPIA }, ana), marca).rejects.toBeInstanceOf(ErrorDeValidacion);
+    }
+  });
+
+  it('una fotografía sin marcas de IA se registra como propia sin cambios', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...PROPIA }, ana);
+    expect(r.imagenes[0].procedencia?.tipo).toBe('PROPIA');
   });
 
   it('autoriza antes de validar la declaración: otro comerciante recibe 403 aunque la declare bien', async () => {

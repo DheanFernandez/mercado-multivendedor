@@ -23,7 +23,7 @@ const fx = new Fixtures(prisma, etiqueta());
 type Estado = { fisico: number; reservado: number; reservas: number; liberadas: number; movimientos: number };
 async function estadoDe(productoId: string, claveOp?: string): Promise<Estado> {
   const [f] = await prisma.$queryRaw<{ fisico: number | null; reservado: number | null; reservas: number; liberadas: number; movimientos: number }[]>`
-    SELECT i.stock_fisico AS fisico, i.stock_reservado AS reservado,
+    SELECT i.stock_fisico::float8 AS fisico, i.stock_reservado::float8 AS reservado,
       (SELECT count(*)::int FROM reservas_inventario r WHERE r.inventario_id = i.id AND (${claveOp ?? null}::text IS NULL OR r.clave_operacion = ${claveOp ?? null})) AS reservas,
       (SELECT count(*)::int FROM reservas_inventario r WHERE r.inventario_id = i.id AND r.estado = 'LIBERADA') AS liberadas,
       (SELECT count(*)::int FROM movimientos_inventario m WHERE m.inventario_id = i.id) AS movimientos

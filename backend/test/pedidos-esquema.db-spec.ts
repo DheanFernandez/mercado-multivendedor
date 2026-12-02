@@ -59,7 +59,7 @@ describe('tablas y columnas (data-model §2)', () => {
   it('lineas_pedido (instantánea del producto y precio histórico)', () => {
     expect(de('lineas_pedido')).toEqual({
       id: 'uuid', subpedido_id: 'uuid', puesto_id: 'uuid', producto_id: 'uuid', nombre_producto: 'text', unidad_venta: '"UnidadVenta"',
-      presentacion: 'text NULL', cantidad: 'integer', precio_unitario: 'numeric(10,2)', subtotal: 'numeric(14,2)',
+      presentacion: 'text NULL', cantidad: 'numeric(12,3)', precio_unitario: 'numeric(10,2)', subtotal: 'numeric(14,2)', precio_lista: 'numeric(10,2) NULL', promocion: 'text NULL', es_regalo: 'boolean',
     });
   });
   it('historial_estados_subpedido', () => {
@@ -86,7 +86,7 @@ describe('únicos e índices', () => {
     );
     const cols = r.map((x) => `${x.t}(${/\((.*)\)$/.exec(x.def)![1]})`).sort();
     expect(cols).toEqual([
-      'lineas_pedido(subpedido_id, producto_id)',
+      'lineas_pedido(subpedido_id, producto_id, es_regalo)',
       'pedidos(cliente_id, clave_idempotencia)',
       'pedidos(codigo)',
       'subpedidos(id, puesto_id)',
@@ -136,7 +136,7 @@ describe('restricciones CHECK (data-model §2)', () => {
     const def = Object.fromEntries(r.map((x) => [x.nombre, x.def]));
     expect(Object.keys(def).sort()).toEqual([
       'historial_estados_subpedido_estados_chk', 'historial_estados_subpedido_origen_chk',
-      'lineas_pedido_cantidad_chk', 'lineas_pedido_precio_chk', 'lineas_pedido_subtotal_chk',
+      'lineas_pedido_cantidad_chk', 'lineas_pedido_lista_chk', 'lineas_pedido_precio_chk', 'lineas_pedido_subtotal_chk',
       'pedidos_clave_chk', 'pedidos_codigo_chk', 'pedidos_huella_chk', 'pedidos_total_chk',
       'subpedidos_subtotal_chk',
     ]);
@@ -145,9 +145,9 @@ describe('restricciones CHECK (data-model §2)', () => {
     expect(def['pedidos_huella_chk']).toContain(`'^[0-9a-f]{64}$'`);
     expect(def['pedidos_total_chk']).toMatch(/total > \(?0\)?(::numeric)?\)/);
     expect(def['subpedidos_subtotal_chk']).toMatch(/subtotal > \(?0\)?(::numeric)?\)/);
-    expect(def['lineas_pedido_cantidad_chk']).toMatch(/cantidad >= 1\).*cantidad <= 10000\)/);
+    expect(def['lineas_pedido_cantidad_chk']).toMatch(/cantidad > \(?0\)?(::numeric)?\).*cantidad <= \(?10000\)?/);
     expect(def['lineas_pedido_precio_chk']).toMatch(/precio_unitario > \(?0\)?(::numeric)?\)/);
-    expect(def['lineas_pedido_subtotal_chk']).toMatch(/subtotal = \(precio_unitario \* \(?\(?cantidad\)?::numeric\)?\)/);
+    expect(def['lineas_pedido_subtotal_chk']).toMatch(/subtotal = round\(\(precio_unitario \* cantidad\), 2\)/);
     expect(def['historial_estados_subpedido_estados_chk']).toMatch(/estado_anterior IS DISTINCT FROM estado_nuevo/);
     expect(def['historial_estados_subpedido_origen_chk']).toMatch(/length\(origen\) >= 1\).*length\(origen\) <= 50\)/);
   });
@@ -206,7 +206,8 @@ describe('migración aditiva y sincronía con schema.prisma', () => {
   it('existe UNA migración `<ts>_pedidos`, posterior a las anteriores, y está aplicada en la base aislada', async () => {
     expect(dir).toHaveLength(1);
     const todas = readdirSync(join(RAIZ, 'prisma', 'migrations')).filter((d) => /^\d{14}_/.test(d)).sort();
-    expect(todas.at(-1)).toBe(dir[0]);
+    // Posterior a las migraciones de inventario y carrito de las que depende (después pueden venir otras, p. ej. las de cantidades decimales).
+    expect(todas.indexOf(dir[0]!)).toBeGreaterThan(todas.indexOf('20261108000000_carrito'));
     const r = await filas<{ ok: boolean }>(`SELECT finished_at IS NOT NULL AND rolled_back_at IS NULL AS ok FROM _prisma_migrations WHERE migration_name = $1`, dir[0]);
     expect(r.map((x) => x.ok)).toEqual([true]);
   });

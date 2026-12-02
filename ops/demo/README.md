@@ -41,6 +41,23 @@ npm run dev                                          # http://localhost:3001/cat
 
 Los puertos son fijos: API `3000` y frontend `3001` (el script `dev` del frontend fija el `3001`). Si ocupa otro puerto para la API, indíquelo con `npm run demo:api -- --puerto <puerto> --frontend http://localhost:3001` y defina `NEXT_PUBLIC_API_URL` con ese puerto; el frontend **no** debe usar el `3000`, que es el de la API.
 
+## Crear cuenta e iniciar sesión con Supabase real
+
+`npm run demo:api` arranca la API **sin ninguna clave de Supabase** (a propósito): registro, invitaciones y Storage responden
+503 y «Crear cuenta» muestra «El servicio de autenticación no está configurado». El inicio de sesión de cuentas ya existentes sí
+funciona (las sesiones se verifican con la clave pública del JWKS).
+
+Para poder **crear cuentas** desde la interfaz, arranque la API con `--con-registro`, que conserva solo la clave pública (anon)
+de `backend/.env` (la de servicio sigue vacía):
+
+```
+npm run demo:api -- --puerto 3100 --frontend http://localhost:3002 --con-registro
+```
+
+Las cuentas se crean en el proyecto de Supabase configurado en `backend/.env` y Supabase envía un correo de confirmación. Su
+SMTP por defecto admite muy pocos correos por hora (compartidos con la recuperación de contraseña): al agotarlo, el registro
+responde «Se alcanzó el límite de correos de confirmación…». Una cuenta nueva queda como cliente; no recibe permisos comerciales.
+
 ## Carrito desde la interfaz
 
 Los comerciantes de demostración no tienen cuenta (no pueden iniciar sesión) y no se crean cuentas de Supabase. Para usar el carrito con una cuenta de Supabase **que ya exista**, vincúlela como cliente en `mercado_dev` con su `authId` (el `sub` de su sesión; no se guarda ninguna contraseña):
@@ -102,3 +119,15 @@ No descargue imágenes de procedencia desconocida ni use imágenes generadas com
 4. Compruebe: `npm run db:dev:verificar` (las URL de la API y la coherencia entre archivos y filas), y en el navegador `http://localhost:3001/demo/productos/palta-fuerte.webp` (origen del frontend) debe mostrar la foto. Para la prueba automática completa, consulte «Verificar».
 
 Para quitar una foto, borre el archivo y repita el paso 2.
+
+## Pruebas de navegador del inventario sobre una base aislada
+
+`frontend/e2e-real/inventario-kilos.spec.ts` (crear un producto por kilogramo, registrar 10.5 kg, publicar, comprar 1.5 kg, reservar,
+cancelar, entregar, agotar y los 403 entre comerciantes) crea pedidos y movimientos. Por eso **no corre contra `mercado_dev`**, que puede
+contener productos, usuarios y pedidos reales: usa `api-aislada.mjs`, que levanta la API sobre `mercado_test` (la base aislada de las
+pruebas de base de datos) con sus propios datos mínimos y un emisor de tokens local.
+
+```
+cd backend && npm run build
+cd ../frontend && npx playwright test -c playwright.aislada.config.ts   # escritorio y móvil
+```

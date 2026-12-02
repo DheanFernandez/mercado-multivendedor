@@ -264,6 +264,9 @@ export class PedidosEnMemoria implements PedidoRepository, Restaurable {
     const p = this.pedidos.get(id);
     return p && p.clienteId === clienteId ? p : null;
   }
+  async buscarPorIdInterno(id: string): Promise<Pedido | null> {
+    return this.pedidos.get(id) ?? null;
+  }
   async listar(clienteId: string, f: Paginacion): Promise<{ items: ResumenPedido[]; total: number }> {
     const propios = this.todos()
       .filter((p) => p.clienteId === clienteId)

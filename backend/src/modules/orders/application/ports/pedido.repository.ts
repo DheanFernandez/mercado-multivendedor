@@ -64,6 +64,8 @@ export interface PedidoRepository {
   guardarDetalle(pedido: Pedido): Promise<void>;
   /** null si no existe o es de otro cliente. */
   buscarPorId(clienteId: string, id: string): Promise<Pedido | null>;
+  /** Uso interno del sistema (módulo Pagos): sin filtro de cliente. null si no existe. */
+  buscarPorIdInterno(id: string): Promise<Pedido | null>;
   /** Del más reciente al más antiguo. */
   listar(clienteId: string, f: Paginacion): Promise<{ items: ResumenPedido[]; total: number }>;
   /** Orden cronológico ascendente; null si el pedido no existe o es de otro cliente. */

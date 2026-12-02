@@ -45,7 +45,7 @@ export interface DatosReconstitucionPedido {
     puesto: { codigo: string; nombre: string };
     estado: EstadoSubpedido;
     subtotalCentimos: number;
-    lineas: { id: string; productoId: string; nombre: string; unidadVenta: string; presentacion: string | null; cantidad: number; precioUnitarioCentimos: number; subtotalCentimos: number }[];
+    lineas: { id: string; productoId: string; nombre: string; unidadVenta: string; presentacion: string | null; cantidad: number; precioUnitarioCentimos: number; subtotalCentimos: number; precioListaCentimos?: number | null; promocion?: string | null; esRegalo?: boolean }[];
     historial: EntradaHistorial[];
   }[];
 }
@@ -95,8 +95,10 @@ export class Pedido {
     const productos = new Set<string>();
     const porPuesto = new Map<string, { puesto: LineaNueva['puesto']; lineas: LineaNueva[] }>();
     for (const l of d.lineas) {
-      if (productos.has(l.productoId)) throw new ErrorDeValidacion('El mismo producto no puede repetirse en el pedido.');
-      productos.add(l.productoId);
+      // El mismo producto puede aparecer una vez comprado y una vez como regalo, pero no dos veces del mismo modo.
+      const clave = `${l.productoId}|${l.esRegalo === true ? 'regalo' : 'compra'}`;
+      if (productos.has(clave)) throw new ErrorDeValidacion('El mismo producto no puede repetirse en el pedido.');
+      productos.add(clave);
       textoObligatorio(l.puesto.id, 'El puesto');
       textoObligatorio(l.puesto.codigo, 'El código del puesto');
       textoObligatorio(l.puesto.nombre, 'El nombre del puesto');
@@ -113,7 +115,7 @@ export class Pedido {
           id: nuevoId(),
           puestoId,
           puesto: g.puesto,
-          lineas: [...g.lineas].sort((a, b) => (a.productoId < b.productoId ? -1 : 1)).map((l) => LineaPedido.crear(nuevoId(), l)),
+          lineas: [...g.lineas].sort((a, b) => (a.productoId < b.productoId ? -1 : a.productoId > b.productoId ? 1 : Number(a.esRegalo === true) - Number(b.esRegalo === true))).map((l) => LineaPedido.crear(nuevoId(), l)),
           clienteId: d.clienteId,
           creadoEn: d.creadoEn,
         }),
@@ -143,10 +145,11 @@ export class Pedido {
           if (puestos.has(s.puestoId)) throw new Error('dos subpedidos del mismo puesto');
           puestos.add(s.puestoId);
           const lineas = [...s.lineas]
-            .sort((a, b) => (a.productoId < b.productoId ? -1 : 1))
+            .sort((a, b) => (a.productoId < b.productoId ? -1 : a.productoId > b.productoId ? 1 : Number(a.esRegalo === true) - Number(b.esRegalo === true)))
             .map((l) => {
-              if (productos.has(l.productoId)) throw new Error('producto repetido en el pedido');
-              productos.add(l.productoId);
+              const clave = `${l.productoId}|${l.esRegalo === true ? 'regalo' : 'compra'}`;
+              if (productos.has(clave)) throw new Error('producto repetido en el pedido');
+              productos.add(clave);
               const lp = LineaPedido.crear(l.id, { ...l, puesto: { id: s.puestoId, ...s.puesto } });
               if (lp.subtotalCentimos !== l.subtotalCentimos) throw new Error(`subtotal de línea ${l.subtotalCentimos} ≠ precio × cantidad ${lp.subtotalCentimos}`);
               return lp;

@@ -52,14 +52,15 @@ beforeEach(() => {
 });
 
 describe("InicioVista · datos reales (spec 004, E4: CA-UI-04)", () => {
-  it("hero con título, buscador GET /catalogo?q= y acceso al catálogo", async () => {
+  it("hero en tarjeta con título, subtítulo y buscador GET /catalogo?q=", async () => {
     render(<InicioVista />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Compra productos frescos del mercado, en un solo lugar");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Del mercado a tu mesa");
+    expect(screen.getByText("Compra productos frescos de comerciantes locales.")).toBeInTheDocument();
     const buscador = screen.getByRole("search");
     expect(buscador).toHaveAttribute("action", "/catalogo");
     expect(within(buscador).getByRole("searchbox", { name: "Buscar productos" })).toHaveAttribute("name", "q");
     expect(within(buscador).getByRole("button", { name: "Buscar" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ver catálogo/ })).toHaveAttribute("href", "/catalogo");
+    expect(within(buscador).getByRole("searchbox")).toHaveAttribute("placeholder", expect.stringContaining("palta"));
     await screen.findByRole("heading", { name: "Palta fuerte" });
   });
 
@@ -95,27 +96,47 @@ describe("InicioVista · datos reales (spec 004, E4: CA-UI-04)", () => {
     expect(within(promo).getByText("puestos")).toBeInTheDocument();
   });
 
-  it("el resumen «El mercado hoy» usa recuentos reales (total del catálogo, puestos y categorías)", async () => {
+  it("cada puesto muestra el número REAL de productos publicados (total del catálogo filtrado por el puesto)", async () => {
     render(<InicioVista />);
-    const resumen = screen.getByRole("complementary", { name: "El mercado hoy" });
-    await within(resumen).findByText("20");
-    expect(resumen).toHaveTextContent("20productos publicados");
-    expect(resumen).toHaveTextContent("2puestos vendiendo");
-    expect(resumen).toHaveTextContent("3categorías");
+    const puestos = seccion("Compra por puesto");
+    expect(await within(puestos).findByRole("link", { name: /Frutería Uno.*20 productos/ })).toBeInTheDocument();
+    expect(m.buscarCatalogo).toHaveBeenCalledWith({ puestoId: "p1", pagina: 1, limite: 3, orden: "recientes" });
   });
 
-  it("carrusel principal: 3 mensajes editoriales que se eligen con los indicadores (el avance automático se prueba en BannerPrincipal.test)", async () => {
+  it("carrusel principal (vista previa en desarrollo): 6 escenarios fotográficos, fondo del hero, que se eligen con los indicadores y las flechas (el avance se prueba en BannerPrincipal.test)", async () => {
     render(<InicioVista />);
     const banner = screen.getByRole("region", { name: "Mensajes del mercado" });
-    expect(within(banner).getByRole("heading", { name: "Productos frescos del día" })).toBeInTheDocument();
+    expect(within(banner).getByRole("heading", { name: "Frutas frescas" })).toBeInTheDocument();
+    expect(banner.querySelector("video")).toBeNull(); // solo imágenes estáticas
     const puntos = within(banner).getAllByRole("button", { name: /Mostrar mensaje/ });
-    expect(puntos).toHaveLength(3);
+    expect(puntos).toHaveLength(6);
     expect(puntos[0]).toHaveAttribute("aria-current", "true");
     await userEvent.click(puntos[1]!);
-    expect(within(banner).getByRole("heading", { name: "Compra directo de los puestos" })).toBeInTheDocument();
-    expect(within(banner).getByRole("link", { name: /Ver puestos/ })).toHaveAttribute("href", "#puestos");
-    await userEvent.click(puntos[2]!);
-    expect(await within(banner).findByRole("link", { name: /Ver frutas/ })).toHaveAttribute("href", "/catalogo?categoriaId=c1");
+    expect(within(banner).getByRole("heading", { name: "Puesto de frutas" })).toBeInTheDocument();
+    await userEvent.click(within(banner).getByRole("button", { name: "Mensaje siguiente" }));
+    expect(within(banner).getByRole("heading", { name: "Verduras frescas" })).toBeInTheDocument();
+    await userEvent.click(within(banner).getByRole("button", { name: "Mensaje anterior" }));
+    expect(within(banner).getByRole("heading", { name: "Puesto de frutas" })).toBeInTheDocument();
+    await userEvent.click(puntos[5]!);
+    expect(within(banner).getByRole("heading", { name: "Menestras y granos" })).toBeInTheDocument();
+    // El texto largo del escenario no se repite a la vista (queda para lectores de pantalla) y el crédito sigue visible.
+    expect(banner).toHaveTextContent("Lentejas, frejoles, garbanzos y más para tu despensa.");
+    // Sin licencia verificada: aviso de «autoría por confirmar» en lugar de un autor inventado.
+    expect(banner).toHaveTextContent("autoría por confirmar");
+  });
+
+  it("los beneficios van en una fila con separadores y dicen solo lo que la plataforma hace (recojo y pago en el puesto, sin reparto)", () => {
+    render(<InicioVista />);
+    const beneficios = screen.getByRole("region", { name: "Por qué comprar aquí" });
+    expect(within(beneficios).getAllByRole("listitem").map((li) => li.firstElementChild && li.textContent?.split(":")[0])).toEqual([
+      "Comercio local",
+      "Compra segura",
+      "Recojo en el puesto",
+    ]);
+    expect(beneficios).toHaveTextContent("Pagas al recoger");
+    expect(document.body).not.toHaveTextContent(/delivery|a domicilio|reparto/i);
+    // «¿Cómo funciona?» ya no ocupa un bloque de la página: es un anuncio flotante (AnuncioComoFunciona.test.tsx).
+    expect(screen.queryByRole("heading", { name: "¿Cómo funciona?" })).toBeNull();
   });
 
   it("visitante: cada tarjeta ofrece ingresar para agregar al carrito", async () => {

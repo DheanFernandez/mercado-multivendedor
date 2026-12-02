@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { type FormEvent, Fragment, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Puestos y trabajadores" }];
 import { Aviso, Cargando, Contenedor, Entrada, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
 import { actualizarPuesto, asignarTrabajador, cambiarEstadoPuesto, listarComerciantes, listarPuestos, listarUsuarios, registrarPuesto, retirarTrabajador, trabajadoresDePuesto } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
@@ -12,7 +16,7 @@ const CODIGO = /^[A-Z0-9][A-Z0-9-]{0,19}$/;
 
 export default function PanelPuestos() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Puestos">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Puestos" ruta={RUTA}>
       {() => <Gestion />}
     </Acceso>
   );
@@ -68,7 +72,7 @@ function Gestion() {
 
   const error = comerciantes.error ?? puestos.error;
   return (
-    <Contenedor titulo="Puestos comerciales" acciones={<><Link href="/panel/comerciantes" className={claseBoton("secundario")}>Comerciantes</Link><Link href="/panel" className={claseBoton("secundario")}>← Administración</Link></>}>
+    <Contenedor titulo="Puestos comerciales" ruta={rutaPanel("ADMINISTRADOR", RUTA)} acciones={<Link href="/panel/comerciantes" className={claseBoton("secundario")}>Comerciantes</Link>}>
       {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
       {mensaje && <div className="mb-4"><Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso></div>}
 

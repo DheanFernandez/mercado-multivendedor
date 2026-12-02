@@ -3,7 +3,7 @@
   "info": {
     "title": "Mercado Multivendedor · API REST",
     "version": "1.0.0",
-    "description": "API REST del monolito modular NestJS de la **Plataforma Integral Multivendedor para la Gestión Comercial y Operativa de un Mercado de Abastos** (IS-488 · Sprint 02).\n\n**Autenticación.** Las rutas protegidas exigen `Authorization: Bearer <JWT de Supabase Auth>`. Las rutas públicas se marcan en el código con `@Public()` y aquí no declaran seguridad. El rol y el estado del usuario se leen de PostgreSQL, nunca del token.\n\n**Alcance.** Documenta las 51 rutas bajo `/api/v1` de la rama `feat/mvp-tienda`, incluidos los Pedidos con recojo en el puesto y pago presencial. **No hay rutas de Pagos**: no se cobra en línea ni se registra ningún pago antes de la entrega.\n\n**Limitaciones del contrato (no es exhaustivo).** Los cuerpos de entrada se describen a partir de lo que cada controlador lee y no sustituyen la validación de los casos de uso, que puede ser más estricta. Los esquemas de respuesta se describen a mano desde las entidades. Un fallo de la base de datos responde 500 con el cuerpo estándar de NestJS y no se documenta como 503. Los roles son informativos (matriz AC04 del 2026-11-16)."
+    "description": "API REST del monolito modular NestJS de la **Plataforma Integral Multivendedor para la Gestión Comercial y Operativa de un Mercado de Abastos** (IS-488 · Sprint 02).\n\n**Autenticación.** Las rutas protegidas exigen `Authorization: Bearer <JWT de Supabase Auth>`. Las rutas públicas se marcan en el código con `@Public()` y aquí no declaran seguridad. El rol y el estado del usuario se leen de PostgreSQL, nunca del token.\n\n**Alcance.** Documenta las rutas bajo `/api/v1` de la rama `feat/mvp-tienda`, incluidos los Pedidos con recojo en el puesto. El pago es presencial al recoger; los **Pagos en línea** (Mercado Pago Checkout Pro) funcionan **solo en entorno de PRUEBA** (dinero simulado) y un pedido solo figura como pagado cuando la pasarela confirma la aprobación consultando su API. Producción y el reparto automático entre varios comerciantes no están habilitados.\n\n**Limitaciones del contrato (no es exhaustivo).** Los cuerpos de entrada se describen a partir de lo que cada controlador lee y no sustituyen la validación de los casos de uso, que puede ser más estricta. Los esquemas de respuesta se describen a mano desde las entidades. Un fallo de la base de datos responde 500 con el cuerpo estándar de NestJS y no se documenta como 503. Los roles son informativos (matriz AC04 del 2026-11-16)."
   },
   "servers": [
     {
@@ -3182,8 +3182,8 @@
         "tags": [
           "Productos"
         ],
-        "summary": "Publicar o desactivar un producto",
-        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular. La autorización real la aplican los casos de uso.",
+        "summary": "Publicar o desactivar un producto (el administrador solo puede desactivar: retirar del catálogo)",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular; ADMINISTRADOR (solo DESACTIVAR). La autorización real la aplican los casos de uso.",
         "security": [
           {
             "bearerAuth": []
@@ -3657,6 +3657,15 @@
             }
           },
           {
+            "name": "enOferta",
+            "in": "query",
+            "required": false,
+            "description": "true: solo productos con promoción vigente.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "pagina",
             "in": "query",
             "required": false,
@@ -4115,8 +4124,9 @@
                     ]
                   },
                   "cantidad": {
-                    "type": "integer",
-                    "description": "Entero distinto de cero (|cantidad| ≤ 1 000 000); solo el AJUSTE admite negativos."
+                    "type": "number",
+                    "multipleOf": 0.001,
+                    "description": "Distinta de cero (|cantidad| ≤ 1 000 000). Hasta 3 decimales en kg y L (0.25, 10.5); entera en las demás unidades. Solo el AJUSTE admite negativos."
                   },
                   "motivo": {
                     "type": "string",
@@ -4128,6 +4138,377 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/promociones": {
+      "get": {
+        "operationId": "promociones_listar",
+        "tags": [
+          "Promociones"
+        ],
+        "summary": "Promociones de mis productos",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE; ADMINISTRADOR (todas, lectura). La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promociones de los puestos del comerciante.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Promocion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/productos/{productoId}/promocion": {
+      "get": {
+        "operationId": "promociones_obtener",
+        "tags": [
+          "Promociones"
+        ],
+        "summary": "Promoción de un producto",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular; ADMINISTRADOR (lectura). La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La promoción del producto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Promocion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El producto no existe o no tiene una promoción.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "productoId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del producto.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "promociones_guardar",
+        "tags": [
+          "Promociones"
+        ],
+        "summary": "Poner o cambiar la promoción de un producto",
+        "description": "Una promoción por producto; guardar de nuevo la reemplaza. PRECIO_OFERTA exige un precio menor que el actual. REGALO y DESCUENTO_OTRO exigen una compra mínima y un producto de su mismo puesto (el regalo puede ser el mismo producto).\n\n**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promoción guardada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Promocion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos de la promoción inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El producto no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "productoId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del producto.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Datos de la promoción.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tipo"
+                ],
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "PRECIO_OFERTA",
+                      "REGALO",
+                      "DESCUENTO_OTRO"
+                    ]
+                  },
+                  "precioOferta": {
+                    "type": "string",
+                    "pattern": "^d+.d{2}$",
+                    "description": "PRECIO_OFERTA: importe en soles con hasta 2 decimales, menor que el precio actual.",
+                    "example": "12.50"
+                  },
+                  "compraMinima": {
+                    "type": "number",
+                    "multipleOf": 0.001,
+                    "description": "REGALO y DESCUENTO_OTRO: cantidad del producto que activa la promoción (entera si la unidad es indivisible)."
+                  },
+                  "productoBeneficioId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "REGALO: producto que se regala. DESCUENTO_OTRO: producto que lleva el descuento. Del mismo puesto."
+                  },
+                  "cantidadRegalo": {
+                    "type": "number",
+                    "multipleOf": 0.001,
+                    "description": "REGALO: cantidad que se regala por cada múltiplo de la compra mínima."
+                  },
+                  "porcentajeDescuento": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90,
+                    "description": "DESCUENTO_OTRO: porcentaje de descuento."
+                  },
+                  "vigenteHasta": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Fin de la promoción (futura). Opcional: sin fecha, no vence."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "promociones_quitar",
+        "tags": [
+          "Promociones"
+        ],
+        "summary": "Quitar la promoción de un producto",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): COMERCIANTE titular. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promoción retirada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "productoId",
+                    "promocion"
+                  ],
+                  "properties": {
+                    "productoId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "promocion": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "Siempre null: el producto quedó sin promoción."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El producto no existe o no tenía promoción.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "productoId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del producto.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/carrito": {
@@ -4344,9 +4725,10 @@
                     "format": "uuid"
                   },
                   "cantidad": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 10000,
+                    "multipleOf": 0.001
                   }
                 }
               }
@@ -4463,9 +4845,10 @@
                 ],
                 "properties": {
                   "cantidad": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 10000,
+                    "multipleOf": 0.001
                   }
                 }
               }
@@ -5139,6 +5522,575 @@
           }
         }
       }
+    },
+    "/api/v1/pagos/disponibilidad": {
+      "get": {
+        "operationId": "pagos_disponibilidad",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "¿Está disponible el pago con Mercado Pago?",
+        "description": "Indica si el checkout puede ofrecer Mercado Pago y en qué entorno (solo PRUEBA: dinero simulado). Nunca expone credenciales.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Disponibilidad.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "mercadoPago"
+                  ],
+                  "properties": {
+                    "mercadoPago": {
+                      "type": "object",
+                      "required": [
+                        "disponible",
+                        "entorno"
+                      ],
+                      "properties": {
+                        "disponible": {
+                          "type": "boolean"
+                        },
+                        "entorno": {
+                          "type": "string",
+                          "enum": [
+                            "PRUEBA"
+                          ],
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pedidos/{id}/pago-en-linea": {
+      "post": {
+        "operationId": "pagos_iniciar",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Pagar mi pedido con Mercado Pago",
+        "description": "Crea (o reutiliza) el intento de pago del pedido y su preferencia de Checkout Pro con el total exacto y un ítem por puesto. A lo sumo un intento activo por pedido; el enlace vence antes que la reserva del stock. El pedido NO queda pagado por esto ni por volver del checkout: solo cuando la pasarela confirma la aprobación.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Intento de pago con su enlace de checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaPagoEnLinea"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o es de otro cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya pagado, algún puesto ya lo gestiona, la reserva vence pronto o Mercado Pago rechazó la solicitud.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pagos en línea desactivados o Mercado Pago no responde. También: el servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del pedido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "get": {
+        "operationId": "pagos_consultar",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Estado del pago en línea de mi pedido",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Último intento de pago (`pago: null` si nunca se intentó o los pagos en línea están desactivados).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaPagoEnLinea"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o es de otro cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del pedido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pedidos/{id}/pago-en-linea/verificacion": {
+      "post": {
+        "operationId": "pagos_verificar",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Verificar el pago al volver del checkout",
+        "description": "Consulta a la API de Mercado Pago los cobros del intento y aplica su estado real (como el webhook). La URL de retorno nunca cambia el estado por sí sola. Como mucho una consulta cada 10 s por pago.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): CLIENTE. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Intento de pago actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaPagoEnLinea"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe, es de otro cliente o no tiene pago en línea.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Mercado Pago no responde. También: el servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador del pedido.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pagos/webhooks/mercado-pago": {
+      "post": {
+        "operationId": "pagos_webhook_mercado_pago",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Notificaciones de Mercado Pago (webhook firmado)",
+        "description": "Sin sesión pero FIRMADO: se valida `x-signature` (HMAC-SHA256 de `id:[data.id];request-id:[x-request-id];ts:[ts];` con la clave secreta) y una firma ausente, falsa o antigua responde 401 sin consultar nada. Cada `x-request-id` se procesa una vez. El estado se obtiene consultando el pago a la API, nunca del cuerpo.",
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Notificación recibida (Mercado Pago acepta 200 o 201).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "recibido"
+                  ],
+                  "properties": {
+                    "recibido": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo no JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Mercado Pago no responde (la notificación se reintentará).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "data.id",
+            "in": "query",
+            "required": false,
+            "description": "Id del recurso notificado (se usa en la firma).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Tipo de notificación (p. ej. payment).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Notificación de Mercado Pago (solo se usan `type` y `data.id`).",
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pagos": {
+      "get": {
+        "operationId": "pagos_admin_listar",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Pagos en línea (administración)",
+        "description": "**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Intentos de pago, del más reciente al más antiguo (sin datos personales ni credenciales).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PagoEnLinea"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "totalPaginas": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Filtrar por estado.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDIENTE",
+                "EN_PROCESO",
+                "APROBADO",
+                "RECHAZADO",
+                "EXPIRADO",
+                "CANCELADO",
+                "REEMBOLSADO"
+              ]
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Número de página (entero ≥ 1; por defecto 1).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Elementos por página (entero ≥ 1).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/pagos/conciliacion": {
+      "post": {
+        "operationId": "pagos_admin_conciliar",
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Conciliar pagos ahora",
+        "description": "Ejecuta la conciliación periódica: consulta los intentos en curso, cierra los vencidos, solicita las devoluciones de partes canceladas y envía los reembolsos pendientes.\n\n**Roles con acceso** (matriz AC04, 2026-11-16): ADMINISTRADOR. La autorización real la aplican los casos de uso.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resumen de la conciliación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta el token, es inválido o ha caducado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol del usuario, o la propiedad del recurso, no permiten la operación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Mercado Pago no responde. También: el servicio de autenticación no está configurado o no responde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5454,7 +6406,8 @@
             "type": "string",
             "enum": [
               "PROPIA",
-              "AUTORIZADA"
+              "AUTORIZADA",
+              "ILUSTRATIVA"
             ],
             "description": "Declarada al subirla (spec 007, CA-UI-13); null en imágenes anteriores a este registro o ilustrativas de la demostración.",
             "nullable": true
@@ -5634,6 +6587,10 @@
                 },
                 "orden": {
                   "type": "integer"
+                },
+                "ilustrativa": {
+                  "type": "boolean",
+                  "description": "true si es una imagen ilustrativa o generada con IA (no una fotografía real del producto)."
                 }
               }
             }
@@ -5641,6 +6598,196 @@
           "disponible": {
             "type": "boolean",
             "description": "Spec 004, E6-B: true si hay al menos una unidad disponible (stock físico − reservado > 0). Nunca se exponen cantidades. Opcional: falta si no se pudo consultar el inventario."
+          },
+          "oferta": {
+            "$ref": "#/components/schemas/OfertaPublica",
+            "description": "Promoción vigente del producto (precio de oferta, regalo o descuento en otro producto). Falta si no tiene."
+          }
+        }
+      },
+      "OfertaPublica": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "vigenteHasta"
+        ],
+        "description": "PRECIO_OFERTA: precio rebajado. REGALO: al comprar `compraMinima` se entrega `cantidadRegalo` del producto `beneficio`. DESCUENTO_OTRO: al comprar `compraMinima`, `beneficio` lleva `porcentajeDescuento` %.",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "PRECIO_OFERTA",
+              "REGALO",
+              "DESCUENTO_OTRO"
+            ]
+          },
+          "precioOferta": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "porcentajeAhorro": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "Ahorro del precio de oferta respecto del precio actual."
+          },
+          "compraMinima": {
+            "type": "number",
+            "multipleOf": 0.001
+          },
+          "cantidadRegalo": {
+            "type": "number",
+            "multipleOf": 0.001
+          },
+          "porcentajeDescuento": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          },
+          "beneficio": {
+            "type": "object",
+            "required": [
+              "productoId",
+              "nombre",
+              "unidadVenta"
+            ],
+            "properties": {
+              "productoId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "unidadVenta": {
+                "type": "string",
+                "enum": [
+                  "UNIDAD",
+                  "KILOGRAMO",
+                  "GRAMO",
+                  "LITRO",
+                  "DOCENA",
+                  "MANOJO",
+                  "PAQUETE"
+                ]
+              }
+            }
+          },
+          "vigenteHasta": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "Promocion": {
+        "type": "object",
+        "description": "Promoción de un producto, tal como la ve su comerciante.",
+        "required": [
+          "id",
+          "productoId",
+          "productoNombre",
+          "tipo",
+          "precioOferta",
+          "compraMinima",
+          "productoBeneficio",
+          "cantidadRegalo",
+          "porcentajeDescuento",
+          "vigenteHasta",
+          "activa",
+          "vigente",
+          "actualizadoEn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productoNombre": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "PRECIO_OFERTA",
+              "REGALO",
+              "DESCUENTO_OTRO"
+            ]
+          },
+          "precioOferta": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50",
+            "nullable": true
+          },
+          "compraMinima": {
+            "type": "number",
+            "multipleOf": 0.001,
+            "nullable": true
+          },
+          "productoBeneficio": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "unidadVenta"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "unidadVenta": {
+                "type": "string",
+                "enum": [
+                  "UNIDAD",
+                  "KILOGRAMO",
+                  "GRAMO",
+                  "LITRO",
+                  "DOCENA",
+                  "MANOJO",
+                  "PAQUETE"
+                ]
+              }
+            },
+            "nullable": true
+          },
+          "cantidadRegalo": {
+            "type": "number",
+            "multipleOf": 0.001,
+            "nullable": true
+          },
+          "porcentajeDescuento": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "nullable": true
+          },
+          "vigenteHasta": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activa": {
+            "type": "boolean"
+          },
+          "vigente": {
+            "type": "boolean",
+            "description": "Activa y sin vencer hoy."
+          },
+          "actualizadoEn": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -5757,14 +6904,31 @@
             "type": "string",
             "format": "uuid"
           },
+          "unidadVenta": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "GRAMO",
+              "LITRO",
+              "DOCENA",
+              "MANOJO",
+              "PAQUETE"
+            ],
+            "description": "Unidad en la que se expresan las cantidades (solo en la consulta de un producto)."
+          },
           "stockFisico": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001,
+            "description": "Cantidad exacta con hasta 3 decimales (kg, L); las unidades indivisibles son enteras."
           },
           "stockReservado": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001
           },
           "stockDisponible": {
-            "type": "integer",
+            "type": "number",
+            "multipleOf": 0.001,
             "description": "Físico menos reservado."
           }
         }
@@ -5800,16 +6964,20 @@
             ]
           },
           "variacionFisica": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001
           },
           "variacionReservada": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001
           },
           "stockFisicoDespues": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001
           },
           "stockReservadoDespues": {
-            "type": "integer"
+            "type": "number",
+            "multipleOf": 0.001
           },
           "motivo": {
             "type": "string",
@@ -5908,6 +7076,9 @@
           "cantidad",
           "precioUnitario",
           "subtotal",
+          "precioLista",
+          "promocion",
+          "esRegalo",
           "estado",
           "disponible"
         ],
@@ -5929,8 +7100,10 @@
             "nullable": true
           },
           "cantidad": {
-            "type": "integer",
-            "minimum": 1
+            "type": "number",
+            "minimum": 0.001,
+            "multipleOf": 0.001,
+            "description": "Hasta 3 decimales en kg y L; entera en las demás unidades."
           },
           "precioUnitario": {
             "type": "string",
@@ -5946,6 +7119,22 @@
             "example": "12.50",
             "nullable": true
           },
+          "precioLista": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Precio por unidad antes de la promoción (se muestra tachado). null si no hay promoción.",
+            "example": "12.50",
+            "nullable": true
+          },
+          "promocion": {
+            "type": "string",
+            "description": "Promoción aplicada («Oferta», «Regalo por tu compra de …», «20 % de descuento por tu compra de …»).",
+            "nullable": true
+          },
+          "esRegalo": {
+            "type": "boolean",
+            "description": "Producto entregado sin costo por una promoción: no suma al total ni se edita."
+          },
           "estado": {
             "type": "string",
             "enum": [
@@ -5956,9 +7145,10 @@
             "description": "Solo las líneas `OK` suman al subtotal y al total."
           },
           "disponible": {
-            "type": "integer",
+            "type": "number",
             "minimum": 0,
-            "description": "Unidades disponibles hoy."
+            "multipleOf": 0.001,
+            "description": "Cantidad disponible hoy, en la unidad de venta."
           }
         }
       },
@@ -6052,7 +7242,10 @@
           "presentacion",
           "cantidad",
           "precioUnitario",
-          "subtotal"
+          "subtotal",
+          "precioLista",
+          "promocion",
+          "regalo"
         ],
         "properties": {
           "productoId": {
@@ -6079,9 +7272,10 @@
             "nullable": true
           },
           "cantidad": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10000
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 10000,
+            "multipleOf": 0.001
           },
           "precioUnitario": {
             "type": "string",
@@ -6094,6 +7288,21 @@
             "pattern": "^\\d+\\.\\d{2}$",
             "description": "Importe en soles con dos decimales, como texto exacto.",
             "example": "12.50"
+          },
+          "precioLista": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Precio de lista antes de la promoción (instantánea). null si no hubo.",
+            "example": "12.50",
+            "nullable": true
+          },
+          "promocion": {
+            "type": "string",
+            "nullable": true
+          },
+          "regalo": {
+            "type": "boolean",
+            "description": "Línea entregada sin costo como parte de una promoción (precio 0)."
           }
         }
       },
@@ -6143,7 +7352,7 @@
       },
       "Subpedido": {
         "type": "object",
-        "description": "Parte del pedido de un puesto. `pago` = COBRADO_EN_PUESTO solo cuando el puesto registró la entrega.",
+        "description": "Parte del pedido de un puesto. `pago`: COBRADO_EN_PUESTO solo cuando el puesto registró la entrega; PAGADO_EN_LINEA cuando Mercado Pago confirmó el cobro (consultando su API); REEMBOLSO_EN_LINEA si después se canceló o venció (se devuelve su subtotal).",
         "required": [
           "id",
           "puesto",
@@ -6195,7 +7404,9 @@
             "enum": [
               "PENDIENTE_EN_PUESTO",
               "COBRADO_EN_PUESTO",
-              "SIN_COBRO"
+              "SIN_COBRO",
+              "PAGADO_EN_LINEA",
+              "REEMBOLSO_EN_LINEA"
             ]
           },
           "subtotal": {
@@ -6220,7 +7431,7 @@
       },
       "Pedido": {
         "type": "object",
-        "description": "Pedido confirmado: registra la compra a recoger en cada puesto; el pago es presencial y queda pendiente hasta la entrega.",
+        "description": "Pedido confirmado: registra la compra a recoger en cada puesto; el pago es presencial (pendiente hasta la entrega) salvo que se haya aprobado un pago en línea.",
         "required": [
           "id",
           "codigo",
@@ -6273,8 +7484,10 @@
           "metodoPago": {
             "type": "string",
             "enum": [
-              "PRESENCIAL_AL_RECOGER"
-            ]
+              "PRESENCIAL_AL_RECOGER",
+              "MERCADO_PAGO"
+            ],
+            "description": "MERCADO_PAGO solo cuando el pago en línea fue aprobado."
           },
           "total": {
             "type": "string",
@@ -6379,6 +7592,99 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "PagoEnLinea": {
+        "type": "object",
+        "description": "Intento de pago con Mercado Pago. `entorno` PRUEBA: dinero simulado (credenciales de prueba), nunca un cobro real.",
+        "required": [
+          "id",
+          "pedidoId",
+          "estado",
+          "entorno",
+          "monto",
+          "moneda",
+          "montoReembolsado",
+          "venceEn",
+          "actualizadoEn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "También es la referencia externa enviada a Mercado Pago."
+          },
+          "pedidoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "PENDIENTE",
+              "EN_PROCESO",
+              "APROBADO",
+              "RECHAZADO",
+              "EXPIRADO",
+              "CANCELADO",
+              "REEMBOLSADO"
+            ]
+          },
+          "entorno": {
+            "type": "string",
+            "enum": [
+              "PRUEBA",
+              "PRODUCCION"
+            ]
+          },
+          "monto": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "PEN"
+            ]
+          },
+          "montoReembolsado": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d{2}$",
+            "description": "Importe en soles con dos decimales, como texto exacto.",
+            "example": "12.50"
+          },
+          "urlCheckout": {
+            "type": "string",
+            "format": "uri",
+            "description": "Enlace de Checkout Pro mientras se puede pagar.",
+            "nullable": true
+          },
+          "venceEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actualizadoEn": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RespuestaPagoEnLinea": {
+        "type": "object",
+        "required": [
+          "pago"
+        ],
+        "properties": {
+          "pago": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PagoEnLinea"
+              }
+            ],
+            "nullable": true
           }
         }
       },

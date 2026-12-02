@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Comerciantes" }];
 import { Aviso, Cargando, Contenedor, Entrada, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
 import { actualizarComerciante, cambiarEstadoComerciante, cambiarRolUsuario, invitarUsuario, listarComerciantes, listarUsuarios, registrarComerciante, registrarPuesto } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
@@ -12,7 +16,7 @@ const LIMITE = 10;
 
 export default function PanelComerciantes() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes" ruta={RUTA}>
       {() => <Gestion />}
     </Acceso>
   );
@@ -103,7 +107,7 @@ function Gestion() {
   const tarjeta = "rounded-xl border border-crema-200 bg-white p-5";
 
   return (
-    <Contenedor titulo="Comerciantes" acciones={<><Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link><Link href="/panel" className={claseBoton("secundario")}>← Administración</Link></>}>
+    <Contenedor titulo="Comerciantes" ruta={rutaPanel("ADMINISTRADOR", RUTA)} acciones={<Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link>}>
       {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
       {mensaje && <div className="mb-4"><Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso></div>}
 

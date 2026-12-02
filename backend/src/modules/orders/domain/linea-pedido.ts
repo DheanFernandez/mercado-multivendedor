@@ -1,3 +1,4 @@
+import { cantidadParaUnidad, subtotalCentimos } from '../../../shared/domain/cantidad.js';
 import { ErrorDeValidacion } from '../../../shared/domain/errors.js';
 
 export const MAX_CANTIDAD_LINEA = 10_000;
@@ -12,7 +13,14 @@ export interface LineaNueva {
   unidadVenta: string;
   presentacion: string | null;
   cantidad: number;
+  /** Precio efectivo cobrado por unidad (con la promoción aplicada); 0 en un regalo. */
   precioUnitarioCentimos: number;
+  /** Precio de lista antes de la promoción (null: sin promoción). */
+  precioListaCentimos?: number | null;
+  /** Texto de la promoción aplicada, tal como la vio el cliente. */
+  promocion?: string | null;
+  /** Línea entregada sin costo como parte de una promoción. */
+  esRegalo?: boolean;
 }
 
 export function textoObligatorio(v: unknown, que: string): string {
@@ -32,8 +40,12 @@ export class LineaPedido {
     readonly presentacion: string | null,
     readonly cantidad: number,
     readonly precioUnitarioCentimos: number,
+    readonly precioListaCentimos: number | null,
+    readonly promocion: string | null,
+    readonly esRegalo: boolean,
   ) {
-    this.subtotalCentimos = cantidad * precioUnitarioCentimos;
+    // precio × cantidad exacto (la cantidad admite hasta 3 decimales en kg y L), redondeado al céntimo: la misma regla del CHECK de la base.
+    this.subtotalCentimos = subtotalCentimos(precioUnitarioCentimos, cantidad);
     Object.freeze(this);
   }
 
@@ -43,12 +55,19 @@ export class LineaPedido {
     textoObligatorio(l.nombre, 'El nombre del producto');
     textoObligatorio(l.unidadVenta, 'La unidad de venta');
     if (l.presentacion !== null) textoObligatorio(l.presentacion, 'La presentación');
-    if (!Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > MAX_CANTIDAD_LINEA) {
-      throw new ErrorDeValidacion(`La cantidad debe ser un entero entre 1 y ${MAX_CANTIDAD_LINEA}.`);
+    // Mayor que cero y hasta 10 000; peso y volumen admiten 3 decimales, el resto de unidades solo enteros.
+    cantidadParaUnidad(l.cantidad, l.unidadVenta, { maximo: MAX_CANTIDAD_LINEA });
+    const regalo = l.esRegalo === true;
+    const minimo = regalo ? 0 : 1;
+    if (!Number.isInteger(l.precioUnitarioCentimos) || l.precioUnitarioCentimos < minimo || l.precioUnitarioCentimos > MAX_PRECIO_CENTIMOS || (regalo && l.precioUnitarioCentimos !== 0)) {
+      throw new ErrorDeValidacion(regalo ? 'Un regalo no tiene costo.' : 'El precio unitario debe ser un importe entero en céntimos entre 1 y 9999999999.');
     }
-    if (!Number.isInteger(l.precioUnitarioCentimos) || l.precioUnitarioCentimos < 1 || l.precioUnitarioCentimos > MAX_PRECIO_CENTIMOS) {
-      throw new ErrorDeValidacion('El precio unitario debe ser un importe entero en céntimos entre 1 y 9999999999.');
-    }
-    return new LineaPedido(id, l.productoId, l.nombre, l.unidadVenta, l.presentacion, l.cantidad, l.precioUnitarioCentimos);
+    const lista = l.precioListaCentimos ?? null;
+    if (lista !== null && (!Number.isInteger(lista) || lista < 1 || lista > MAX_PRECIO_CENTIMOS)) throw new ErrorDeValidacion('El precio de lista no es válido.');
+    if (!regalo && lista !== null && lista <= l.precioUnitarioCentimos) throw new ErrorDeValidacion('Una promoción debe rebajar el precio de lista.');
+    const promocion = l.promocion ?? null;
+    if (promocion !== null) textoObligatorio(promocion, 'La promoción');
+    if (regalo && promocion === null) throw new ErrorDeValidacion('Un regalo debe indicar la promoción que lo origina.');
+    return new LineaPedido(id, l.productoId, l.nombre, l.unidadVenta, l.presentacion, l.cantidad, l.precioUnitarioCentimos, lista, promocion, regalo);
   }
 }

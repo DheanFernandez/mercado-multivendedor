@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { IconoBolsa, IconoCuadricula, IconoEtiqueta, IconoInicio, IconoPanelLateral, IconoTienda, IconoUsuario, LogoMercado } from "@/components/iconos";
-import { obtenerPerfil } from "@/lib/api";
+import { obtenerCarrito, obtenerPerfil } from "@/lib/api";
+import { reiniciarContador, useContadorCarrito } from "@/lib/contadorCarrito";
 import { alternarPanel, usePanelCategorias } from "@/lib/panelCategorias";
 import { supabase } from "@/lib/supabase";
 import type { Rol } from "@/lib/tipos";
@@ -26,8 +27,10 @@ interface Destino {
  */
 export function SiteHeader() {
   const sesion = useSesionEncabezado();
+  useCargarContador(sesion);
   return (
     <>
+      <AvisoContador />
       <header className="material-cabecera sticky top-0 z-30 font-sans">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[4.5rem]">
           <Marca />
@@ -87,6 +90,48 @@ function useSesionEncabezado(): SesionEncabezado {
   return sesion;
 }
 
+// ───── Contador del carrito (notificación sobre el icono) ─────
+
+/**
+ * Insignia roja con el total de artículos del carrito, como una notificación: aparece con un rebote y una onda cada vez que
+ * el total sube (`pulso` cambia la `key`, que reinicia la animación). Es decorativa: el total se anuncia por `AvisoContador`.
+ * Con «reducir movimiento» la animación se desactiva (reglas globales) y la insignia solo cambia de número.
+ */
+function InsigniaCarrito({ className = "" }: { className?: string }) {
+  const { cantidad, pulso } = useContadorCarrito();
+  if (!cantidad) return null;
+  return (
+    <span aria-hidden="true" data-insignia-carrito className={`pointer-events-none absolute z-10 ${className}`}>
+      <span key={`onda-${pulso}`} className="absolute inset-0 rounded-full bg-red-500 motion-safe:animate-onda" />
+      <span
+        key={`n-${pulso}`}
+        className="relative flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full bg-red-600 px-1 text-[0.66rem] font-extrabold leading-none text-white shadow-sm ring-2 ring-white motion-safe:animate-notificar"
+      >
+        {cantidad > 99 ? "99+" : cantidad}
+      </span>
+    </span>
+  );
+}
+
+/** Anuncia a lectores de pantalla el total del carrito cuando cambia (la insignia visible es decorativa). */
+function AvisoContador() {
+  const { cantidad } = useContadorCarrito();
+  return (
+    <p role="status" className="sr-only">
+      {cantidad ? `${cantidad} ${cantidad === 1 ? "producto" : "productos"} en el carrito` : ""}
+    </p>
+  );
+}
+
+/** Cliente con sesión: consulta el carrito una vez para conocer el total; al cerrar sesión, lo olvida. */
+function useCargarContador(sesion: SesionEncabezado) {
+  const esCliente = sesion?.rol === "CLIENTE";
+  useEffect(() => {
+    if (esCliente) void obtenerCarrito().catch(() => undefined); // publica el total; un fallo solo deja el icono sin insignia
+    else if (sesion !== undefined) reiniciarContador();
+  }, [esCliente, sesion]);
+}
+
 // ───── Encabezado (escritorio) ─────
 
 const claseEnlace =
@@ -108,7 +153,10 @@ function EnlacesPrincipales({ sesion, ruta }: { sesion: SesionEncabezado; ruta: 
         enlace(
           "/carrito",
           <>
-            <IconoBolsa className="h-4 w-4" />
+            <span className="relative inline-flex">
+              <IconoBolsa className="h-4 w-4" />
+              <InsigniaCarrito className="-right-2.5 -top-2.5" />
+            </span>
             Carrito
           </>,
         )}
@@ -165,8 +213,9 @@ function BarraInferior({ sesion, ruta }: { sesion: SesionEncabezado; ruta: strin
             <li key={d.href} className="flex min-w-0 flex-1 justify-center">
               {d.central ? (
                 <Link href={d.href} aria-current={actual ? "page" : undefined} className="group -mt-7 flex flex-col items-center gap-1 rounded-2xl px-1 focus-visible:outline-none">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-marca-500 text-white shadow-lg ring-4 ring-white transition-[background-color,transform] duration-150 ease-[var(--ease-salida)] group-hover:bg-marca-600 group-focus-visible:ring-marca-300 group-active:scale-[0.94] motion-reduce:group-active:scale-100">
+                  <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-marca-500 text-white shadow-lg ring-4 ring-white transition-[background-color,transform] duration-150 ease-[var(--ease-salida)] group-hover:bg-marca-600 group-focus-visible:ring-marca-300 group-active:scale-[0.94] motion-reduce:group-active:scale-100">
                     <Icono className="h-6 w-6" />
+                    <InsigniaCarrito className="-right-1 -top-1 scale-110" />
                   </span>
                   <span className={`text-[0.7rem] font-semibold ${actual ? "text-marca-700" : "text-tinta-suave"}`}>{d.texto}</span>
                 </Link>

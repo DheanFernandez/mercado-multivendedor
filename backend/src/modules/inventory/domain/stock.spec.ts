@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorDeValidacion } from '../../../shared/domain/errors.js';
 import { StockFisicoInsuficienteError, StockInsuficienteError } from './errors.js';
-import { cantidadEntera, MAX_CANTIDAD, Stock } from './stock.js';
+import { cantidadPositiva } from '../../../shared/domain/cantidad.js';
+import { MAX_CANTIDAD, Stock } from './stock.js';
 
 describe('Stock (RF14, RF15)', () => {
   it('distingue físico, reservado y disponible', () => {
@@ -42,17 +43,41 @@ describe('Stock (RF14, RF15)', () => {
   it('rechaza estados que violan 0 ≤ reservado ≤ físico', () => {
     expect(() => Stock.de(1, 2)).toThrow();
     expect(() => Stock.de(1, -1)).toThrow();
-    expect(() => Stock.de(1.5, 0)).toThrow();
+    expect(() => Stock.de(1.0005, 0)).toThrow(); // más de 3 decimales no es una cantidad exacta
   });
 });
 
-describe('cantidadEntera', () => {
-  it('acepta enteros positivos', () => expect(cantidadEntera(3)).toBe(3));
-  it.each([0, -1, 1.5, '3', null, undefined, NaN, MAX_CANTIDAD + 1])('rechaza %s', (v) => {
-    expect(() => cantidadEntera(v)).toThrow(ErrorDeValidacion);
+describe('Stock con cantidades decimales (kg)', () => {
+  it('Palta fuerte: 40 kg en el puesto, 4.5 reservados, 35.5 disponibles', () => {
+    const s = Stock.de(40, 4.5);
+    expect([s.fisico, s.reservado, s.disponible]).toEqual([40, 4.5, 35.5]);
   });
-  it('con permitirNegativa acepta negativos pero no cero', () => {
-    expect(cantidadEntera(-5, { permitirNegativa: true })).toBe(-5);
-    expect(() => cantidadEntera(0, { permitirNegativa: true })).toThrow(ErrorDeValidacion);
+  it('registrar 10.5 kg de ingreso suma exactamente', () => {
+    expect(Stock.de(35.5, 0).variarFisico(10.5).fisico).toBe(46);
+    expect(Stock.vacio().variarFisico(10.5)).toMatchObject({ fisico: 10.5, disponible: 10.5 });
+  });
+  it('reserva, libera y vende fracciones sin error de coma flotante', () => {
+    let s = Stock.de(0.3, 0);
+    s = s.reservar(0.1).reservar(0.2); // 0.1 + 0.2 ≠ 0.3 en coma flotante
+    expect([s.reservado, s.disponible]).toEqual([0.3, 0]);
+    expect(() => s.reservar(0.001)).toThrow(StockInsuficienteError);
+    expect(s.liberar(0.2)).toMatchObject({ reservado: 0.1, disponible: 0.2 });
+    expect(s.vender(0.3)).toMatchObject({ fisico: 0, reservado: 0 });
+  });
+  it('no deja el físico por debajo de lo reservado ni por una milésima', () => {
+    const s = Stock.de(10.5, 10.25);
+    expect(s.variarFisico(-0.25).fisico).toBe(10.25);
+    expect(() => s.variarFisico(-0.251)).toThrow(StockFisicoInsuficienteError);
+  });
+});
+
+describe('cantidadPositiva (reservas internas, sin unidad)', () => {
+  it('acepta positivos con hasta 3 decimales', () => {
+    expect(cantidadPositiva(3)).toBe(3);
+    expect(cantidadPositiva(10.5)).toBe(10.5);
+    expect(cantidadPositiva(0.25)).toBe(0.25);
+  });
+  it.each([0, -1, 1.0001, '1', true, null, undefined, NaN, MAX_CANTIDAD + 1])('rechaza %s', (v) => {
+    expect(() => cantidadPositiva(v)).toThrow(ErrorDeValidacion);
   });
 });

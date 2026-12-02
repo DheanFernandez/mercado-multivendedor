@@ -1,0 +1,52 @@
+# Migraciones de la base de PRODUCCIÓN (Supabase). Manual y con aprobación: NUNCA se ejecuta solo ni en cada push.
+#
+# Antes de aprobar: (1) respaldo de la base con pg_dump, (2) revisar «prisma migrate status» (la primera ejecución sin
+# escribir APLICAR solo lo muestra) y (3) autorización del responsable. Procedimiento: ops/despliegue/flujo-cicd.md §7.
+#
+# Requisitos (se configuran una sola vez en GitHub, ver ops/despliegue/flujo-cicd.md):
+#   - Entorno «produccion» (Settings → Environments) con «Required reviewers»: es la aprobación manual de cada ejecución.
+#   - Secreto DIRECT_URL del entorno: conexión de SESIÓN de Supabase (puerto 5432) terminada en «?sslmode=require».
+# Solo corre sobre `main`; una rama experimental no puede tocar producción. Nunca se usan `migrate reset` ni `db push`.
+name: Migraciones de producción
+
+on:
+  workflow_dispatch:
+    inputs:
+      aplicar:
+        description: 'Escriba APLICAR para ejecutar «prisma migrate deploy». Con cualquier otro valor solo se muestra el estado.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migraciones-produccion
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: produccion
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Estado antes de migrar (solo lectura)
+        run: npx prisma migrate status || true
+      - name: Aplicar migraciones pendientes
+        if: ${{ inputs.aplicar == 'APLICAR' }}
+        run: npx prisma migrate deploy
+      - name: Estado después de migrar
+        if: ${{ inputs.aplicar == 'APLICAR' }}
+        run: npx prisma migrate status

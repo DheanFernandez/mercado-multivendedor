@@ -29,11 +29,12 @@ describe('formatearCentimos', () => {
 
 describe('cantidadDeItem', () => {
   it('acepta enteros de 1 al máximo', () => {
-    expect(cantidadDeItem(1)).toBe(1);
-    expect(cantidadDeItem(MAX_CANTIDAD_ITEM)).toBe(MAX_CANTIDAD_ITEM);
+    expect(cantidadDeItem(1, 'UNIDAD')).toBe(1);
+    expect(cantidadDeItem(MAX_CANTIDAD_ITEM, 'UNIDAD')).toBe(MAX_CANTIDAD_ITEM);
+    expect(cantidadDeItem(10.5, 'KILOGRAMO')).toBe(10.5);
   });
-  it.each([0, -2, 2.5, '4', undefined, null, MAX_CANTIDAD_ITEM + 1])('rechaza %p', (v) => {
-    expect(() => cantidadDeItem(v)).toThrow(ErrorDeValidacion);
+  it.each([0, -2, 2.5, true, undefined, null, MAX_CANTIDAD_ITEM + 1])('rechaza %p para una unidad indivisible', (v) => {
+    expect(() => cantidadDeItem(v, 'UNIDAD')).toThrow(ErrorDeValidacion);
   });
 });
 

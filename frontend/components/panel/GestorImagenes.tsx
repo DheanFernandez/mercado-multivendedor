@@ -1,25 +1,27 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ImagenProducto } from "@/components/catalogo/TarjetaProducto";
+import { ImagenProducto, RotuloIlustrativa } from "@/components/catalogo/TarjetaProducto";
 import { Aviso, claseBoton } from "@/components/comun";
 import { eliminarImagen, subirImagen } from "@/lib/api";
 import { mensajeError } from "@/lib/hooks";
 import { MAX_ENTRADA, MAX_SUBIDA, optimizarImagen } from "@/lib/optimizarImagen";
-import type { Producto } from "@/lib/tipos";
+import { indicioDeIA } from "@/lib/origenImagen";
+import type { ProcedenciaImagen, Producto } from "@/lib/tipos";
 
 const TIPOS = ["image/jpeg", "image/png", "image/webp"];
 
 /**
- * Fotografías del producto (máx. 5). El comerciante confirma que cada foto es propia o autorizada (spec 007, CA-UI-13:
- * nunca fotos de terceros sin permiso). Antes de subirla se optimiza en el navegador (WebP ≤ 1600 px, sin metadatos);
- * el servidor vuelve a validar tipo real y tamaño.
+ * Fotografías del producto (máx. 5). El comerciante declara qué es cada imagen: foto propia, foto autorizada o una imagen
+ * ilustrativa / creada con IA (spec 007, CA-UI-13: nunca fotos de terceros sin permiso). Una imagen generada con IA NUNCA puede
+ * registrarse como foto propia: si el archivo trae marcas de IA se obliga a declararla ilustrativa, y el servidor lo repite.
+ * Antes de subirla se optimiza en el navegador (WebP ≤ 1600 px, sin metadatos); el servidor vuelve a validar tipo real y tamaño.
  */
 export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto: Producto; soloLectura?: boolean; alCambiar: (p: Producto) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [estado, setEstado] = useState<"listo" | "optimizando" | "subiendo">("listo");
   const [autorizada, setAutorizada] = useState(false);
-  const [procedencia, setProcedencia] = useState<"PROPIA" | "AUTORIZADA">("PROPIA");
+  const [procedencia, setProcedencia] = useState<ProcedenciaImagen>("PROPIA");
   const [detalle, setDetalle] = useState("");
   const idAutorizada = useId();
   const idDetalle = useId();
@@ -37,6 +39,11 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
     if (original.size > MAX_ENTRADA) return setError("La imagen elegida no puede superar 15 MB.");
     setError(null);
     try {
+      // Se revisa el archivo ORIGINAL: al optimizarlo se pierden los metadatos que delatan una imagen generada con IA.
+      if (procedencia !== "ILUSTRATIVA" && (await indicioDeIA(original))) {
+        setProcedencia("ILUSTRATIVA");
+        return setError("Esta imagen indica que fue creada con inteligencia artificial, así que no puede presentarse como fotografía suya ni autorizada. Hemos marcado «imagen ilustrativa»: confirme y vuelva a elegir el archivo.");
+      }
       setEstado("optimizando");
       const archivo = await optimizarImagen(original);
       if (archivo.size > MAX_SUBIDA) return setError("Incluso optimizada, la imagen supera 2 MB. Pruebe con una foto de menor resolución.");
@@ -73,11 +80,12 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
       <ul className="flex flex-wrap gap-3">
         {producto.imagenes.map((i) => (
           <li key={i.id} className="w-28">
-            <div className="aspect-square overflow-hidden rounded-2xl bg-crema-100">
+            <div className="relative aspect-square overflow-hidden rounded-2xl bg-crema-100">
               <ImagenProducto url={i.url} alt={i.textoAlternativo ?? producto.nombre} />
+              {i.procedencia === "ILUSTRATIVA" && <RotuloIlustrativa className="absolute bottom-1.5 left-1.5" />}
             </div>
             <p className="mt-1 text-center text-[0.7rem] text-tinta-suave">
-              {i.procedencia === "PROPIA" ? "Foto propia" : i.procedencia === "AUTORIZADA" ? "Foto autorizada" : "Procedencia no registrada"}
+              {i.procedencia === "PROPIA" ? "Foto propia" : i.procedencia === "AUTORIZADA" ? "Foto autorizada" : i.procedencia === "ILUSTRATIVA" ? "Imagen ilustrativa" : "Procedencia no registrada"}
             </p>
             {!soloLectura && (
               <button type="button" onClick={() => quitar(i.id)} disabled={ocupado} className="mt-1 w-full rounded-lg py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
@@ -95,12 +103,16 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
             {([
               ["PROPIA", "La tomé yo o mi personal"],
               ["AUTORIZADA", "Tengo autorización de quien la tomó"],
+              ["ILUSTRATIVA", "Es una ilustración o una imagen creada con inteligencia artificial"],
             ] as const).map(([valor, texto]) => (
               <label key={valor} className="flex items-center gap-2.5 text-sm text-tinta">
-                <input type="radio" name={`procedencia-${producto.id}`} value={valor} checked={procedencia === valor} onChange={() => setProcedencia(valor)} className="h-4 w-4 accent-marca-600" />
+                <input type="radio" name={`procedencia-${producto.id}`} value={valor} checked={procedencia === valor} onChange={() => setProcedencia(valor)} className="h-4 w-4 shrink-0 accent-marca-600" />
                 {texto}
               </label>
             ))}
+            {procedencia === "ILUSTRATIVA" && (
+              <p className="text-xs leading-relaxed text-tinta-suave">Se mostrará con la etiqueta «Imagen ilustrativa». Una imagen creada con IA no es una fotografía real de lo que vende: no la presente como tal.</p>
+            )}
           </fieldset>
           {procedencia === "AUTORIZADA" && (
             <label htmlFor={idDetalle} className="block text-sm font-medium text-tinta-media">
@@ -116,7 +128,9 @@ export function GestorImagenes({ producto, soloLectura, alCambiar }: { producto:
               onChange={(e) => setAutorizada(e.target.checked)}
               className="mt-0.5 h-4 w-4 shrink-0 accent-marca-600"
             />
-            La fotografía es mía o tengo permiso para publicarla, y muestra el producto que vendo.
+            {procedencia === "ILUSTRATIVA"
+              ? "Tengo derecho a usar esta imagen y entiendo que se mostrará como imagen ilustrativa."
+              : "La fotografía es mía o tengo permiso para publicarla, y muestra el producto que vendo."}
           </label>
           <label className={`${claseBoton("secundario")} ${puedeElegir ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} aria-disabled={!puedeElegir}>
             {estado === "optimizando" ? "Optimizando…" : estado === "subiendo" ? "Subiendo…" : "Agregar fotografía"}

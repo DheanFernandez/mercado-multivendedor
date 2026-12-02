@@ -24,6 +24,8 @@ export const PAGO: Record<EstadoPago, string> = {
   PENDIENTE_EN_PUESTO: "Se paga en el puesto al recoger",
   COBRADO_EN_PUESTO: "Cobrado en el puesto",
   SIN_COBRO: "Sin cobro",
+  PAGADO_EN_LINEA: "Pagado con Mercado Pago",
+  REEMBOLSO_EN_LINEA: "Se devuelve con Mercado Pago",
 };
 
 /** Pasos visibles del recojo presencial (en orden). */
@@ -52,19 +54,31 @@ export interface Accion {
  * Siguiente paso que puede dar el puesto. Es solo orientación de la interfaz: el servidor vuelve a comprobar el rol, la
  * propiedad del puesto y la transición. El trabajador no cancela; el administrador solo consulta.
  */
-export function accionesDelPuesto(estado: EstadoSubpedido, rol: Rol, subtotal: string): Accion[] {
+export function accionesDelPuesto(estado: EstadoSubpedido, rol: Rol, subtotal: string, pago?: EstadoPago): Accion[] {
   if (rol !== "COMERCIANTE" && rol !== "TRABAJADOR_PUESTO") return [];
+  // Pagado en línea: el puesto entrega sin cobrar (nunca se cobra dos veces).
+  const pagado = pago === "PAGADO_EN_LINEA";
+  const entregar: Accion = pagado
+    ? { estado: "ENTREGADO", texto: "Entregar (ya pagado en línea)", confirmar: "¿Entregó el pedido? Ya está pagado con Mercado Pago: no cobre nada." }
+    : { estado: "ENTREGADO", texto: `Entregar y cobrar S/ ${subtotal}`, confirmar: `¿Entregó el pedido y cobró S/ ${subtotal}?` };
   const avance: Accion | null =
     estado === "ESPERANDO_PAGO" || estado === "PAGO_APROBADO"
       ? { estado: "EN_PREPARACION", texto: "Empezar a preparar" }
       : estado === "EN_PREPARACION"
         ? { estado: "LISTO_PARA_RETIRO", texto: "Marcar listo para recoger" }
         : estado === "LISTO_PARA_RETIRO"
-          ? { estado: "ENTREGADO", texto: `Entregar y cobrar S/ ${subtotal}`, confirmar: `¿Entregó el pedido y cobró S/ ${subtotal}?` }
+          ? entregar
           : null;
   const activo = estado === "ESPERANDO_PAGO" || estado === "PAGO_APROBADO" || estado === "EN_PREPARACION" || estado === "LISTO_PARA_RETIRO";
   const cancelar: Accion | null =
-    rol === "COMERCIANTE" && activo ? { estado: "CANCELADO", texto: "Cancelar", confirmar: "¿Cancelar este pedido? Se libera el stock reservado.", peligro: true } : null;
+    rol === "COMERCIANTE" && activo
+      ? {
+          estado: "CANCELADO",
+          texto: "Cancelar",
+          confirmar: pagado ? "¿Cancelar este pedido? Se libera el stock y se devuelve al cliente lo que pagó por esta parte." : "¿Cancelar este pedido? Se libera el stock reservado.",
+          peligro: true,
+        }
+      : null;
   return [avance, cancelar].filter((a): a is Accion => a !== null);
 }
 

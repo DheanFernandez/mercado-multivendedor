@@ -74,7 +74,7 @@ describe('invariantes con operaciones aleatorias concurrentes', () => {
 
       for (const productoId of productos) {
         const [f] = await prisma.$queryRaw<{ fisico: number; reservado: number; activas: bigint; vf: bigint; vr: bigint }[]>`
-          SELECT i.stock_fisico AS fisico, i.stock_reservado AS reservado,
+          SELECT i.stock_fisico::float8 AS fisico, i.stock_reservado::float8 AS reservado,
                  (SELECT coalesce(sum(r.cantidad), 0) FROM reservas_inventario r WHERE r.inventario_id = i.id AND r.estado = 'RESERVADA') AS activas,
                  (SELECT coalesce(sum(m.variacion_fisica), 0) FROM movimientos_inventario m WHERE m.inventario_id = i.id) AS vf,
                  (SELECT coalesce(sum(m.variacion_reservada), 0) FROM movimientos_inventario m WHERE m.inventario_id = i.id) AS vr

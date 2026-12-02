@@ -167,6 +167,10 @@ model Producto {
   categoria Categoria        @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
   imagenes  ProductoImagen[]
   inventario Inventario?
+  /// Como máximo una promoción por producto (precio de oferta, regalo o descuento en otro producto).
+  promocion  Promocion?
+  /// Promociones de otros productos del puesto que lo regalan o le dan descuento.
+  promocionesComoBeneficio Promocion[] @relation("PromocionBeneficio")
   carritoItems CarritoItem[]
   lineasPedido LineaPedido[]
 
@@ -182,6 +186,8 @@ model Producto {
 enum ProcedenciaImagen {
   PROPIA
   AUTORIZADA
+  /// Imagen ilustrativa o generada con IA: nunca es una fotografía real del producto del puesto.
+  ILUSTRATIVA
 }
 
 model ProductoImagen {
@@ -208,6 +214,44 @@ model ProductoImagen {
   @@map("producto_imagenes")
 }
 
+// ───────────── Promociones del comerciante ─────────────
+
+/// PRECIO_OFERTA: el producto se vende a un precio rebajado. REGALO: al comprar cierta cantidad se entrega otro producto (o el mismo)
+/// del mismo puesto sin costo. DESCUENTO_OTRO: al comprar cierta cantidad, otro producto del mismo puesto lleva un % de descuento.
+enum TipoPromocion {
+  PRECIO_OFERTA
+  REGALO
+  DESCUENTO_OTRO
+}
+
+model Promocion {
+  id                  String        @id @default(uuid()) @db.Uuid
+  productoId          String        @unique @map("producto_id") @db.Uuid
+  puestoId            String        @map("puesto_id") @db.Uuid
+  tipo                TipoPromocion
+  /// PRECIO_OFERTA: importe en soles (siempre menor que el precio del producto para que se aplique).
+  precioOferta        Decimal?      @map("precio_oferta") @db.Decimal(10, 2)
+  /// REGALO y DESCUENTO_OTRO: cantidad (en la unidad del producto) que activa la promoción.
+  compraMinima        Decimal?      @map("compra_minima") @db.Decimal(12, 3)
+  /// REGALO: producto que se regala. DESCUENTO_OTRO: producto que lleva el descuento. Siempre del mismo puesto.
+  productoBeneficioId String?       @map("producto_beneficio_id") @db.Uuid
+  cantidadRegalo      Decimal?      @map("cantidad_regalo") @db.Decimal(12, 3)
+  porcentajeDescuento Int?          @map("porcentaje_descuento")
+  activa              Boolean       @default(true)
+  /// Fin de la promoción (NULL: sin fecha de fin).
+  vigenteHasta        DateTime?     @map("vigente_hasta") @db.Timestamptz(3)
+  creadoEn            DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn       DateTime      @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  producto  Producto  @relation(fields: [productoId, puestoId], references: [id, puestoId], onDelete: Cascade)
+  /// El producto regalado o con descuento: del MISMO puesto (clave compuesta).
+  beneficio Producto? @relation("PromocionBeneficio", fields: [productoBeneficioId, puestoId], references: [id, puestoId], onDelete: Cascade)
+
+  @@unique([productoId, puestoId])
+  @@index([puestoId])
+  @@map("promociones")
+}
+
 // ───────────── Inventario (RF12–RF15, RF25; ADR-003) ─────────────
 
 enum TipoMovimientoInventario {
@@ -230,8 +274,9 @@ model Inventario {
   id             String   @id @default(uuid()) @db.Uuid
   productoId     String   @unique @map("producto_id") @db.Uuid
   puestoId       String   @map("puesto_id") @db.Uuid
-  stockFisico    Int      @default(0) @map("stock_fisico")
-  stockReservado Int      @default(0) @map("stock_reservado")
+  /// Cantidades exactas con 3 decimales (kg, L) en la unidad de venta del producto; las indivisibles son enteras (lo valida el dominio).
+  stockFisico    Decimal  @default(0) @map("stock_fisico") @db.Decimal(12, 3)
+  stockReservado Decimal  @default(0) @map("stock_reservado") @db.Decimal(12, 3)
   creadoEn       DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime @default(now()) @map("actualizado_en") @db.Timestamptz(3)
 
@@ -249,10 +294,10 @@ model MovimientoInventario {
   id                    String                   @id @default(uuid()) @db.Uuid
   inventarioId          String                   @map("inventario_id") @db.Uuid
   tipo                  TipoMovimientoInventario
-  variacionFisica       Int                      @map("variacion_fisica")
-  variacionReservada    Int                      @map("variacion_reservada")
-  stockFisicoDespues    Int                      @map("stock_fisico_despues")
-  stockReservadoDespues Int                      @map("stock_reservado_despues")
+  variacionFisica       Decimal                  @map("variacion_fisica") @db.Decimal(12, 3)
+  variacionReservada    Decimal                  @map("variacion_reservada") @db.Decimal(12, 3)
+  stockFisicoDespues    Decimal                  @map("stock_fisico_despues") @db.Decimal(12, 3)
+  stockReservadoDespues Decimal                  @map("stock_reservado_despues") @db.Decimal(12, 3)
   motivo                String?
   /// Usuario que originó el movimiento (null en operaciones del sistema, p. ej. expiración). Sin FK: el libro es histórico.
   actorId               String?                  @map("actor_id") @db.Uuid
@@ -271,7 +316,7 @@ model ReservaInventario {
   id             String                  @id @default(uuid()) @db.Uuid
   claveOperacion String                  @map("clave_operacion")
   inventarioId   String                  @map("inventario_id") @db.Uuid
-  cantidad       Int
+  cantidad       Decimal                 @db.Decimal(12, 3)
   estado         EstadoReservaInventario @default(RESERVADA)
   expiraEn       DateTime                @map("expira_en") @db.Timestamptz(3)
   creadoEn       DateTime                @default(now()) @map("creado_en") @db.Timestamptz(3)
@@ -303,7 +348,7 @@ model CarritoItem {
   productoId    String   @map("producto_id") @db.Uuid
   /// Puesto del producto (RF21); la clave foránea compuesta impide que diverja del puesto real del producto.
   puestoId      String   @map("puesto_id") @db.Uuid
-  cantidad      Int
+  cantidad      Decimal  @db.Decimal(12, 3)
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime @default(now()) @map("actualizado_en") @db.Timestamptz(3)
 
@@ -346,6 +391,7 @@ model Pedido {
 
   cliente    Usuario     @relation(fields: [clienteId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   subpedidos Subpedido[]
+  pagos      Pago[]
 
   @@unique([clienteId, claveIdempotencia])
   @@index([clienteId, creadoEn(sort: Desc), id])
@@ -369,6 +415,7 @@ model Subpedido {
   puesto    Puesto                      @relation(fields: [puestoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   lineas    LineaPedido[]
   historial HistorialEstadoSubpedido[]
+  reembolsos ReembolsoPago[]
 
   @@unique([pedidoId, puestoId])
   // Permite la clave foránea compuesta de las líneas: una línea no puede declarar otro puesto que el de su subpedido.
@@ -386,14 +433,21 @@ model LineaPedido {
   nombreProducto String      @map("nombre_producto")
   unidadVenta    UnidadVenta @map("unidad_venta")
   presentacion   String?
-  cantidad       Int
+  cantidad       Decimal     @db.Decimal(12, 3)
+  /// Precio efectivo cobrado por unidad (con la promoción aplicada; 0 en un regalo).
   precioUnitario Decimal     @map("precio_unitario") @db.Decimal(10, 2)
   subtotal       Decimal     @db.Decimal(14, 2)
+  /// Precio de lista antes de la promoción (NULL si no hubo promoción). Instantánea: no cambia si luego cambia el producto.
+  precioLista    Decimal?    @map("precio_lista") @db.Decimal(10, 2)
+  /// Texto de la promoción aplicada, tal como la vio el cliente («Oferta», «Regalo por tu compra»…).
+  promocion      String?
+  /// Línea entregada sin costo como parte de una promoción.
+  esRegalo       Boolean     @default(false) @map("es_regalo")
 
   subpedido Subpedido @relation(fields: [subpedidoId, puestoId], references: [id, puestoId], onDelete: Restrict, onUpdate: Restrict)
   producto  Producto  @relation(fields: [productoId, puestoId], references: [id, puestoId], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([subpedidoId, productoId])
+  @@unique([subpedidoId, productoId, esRegalo])
   @@map("lineas_pedido")
 }
 
@@ -411,4 +465,126 @@ model HistorialEstadoSubpedido {
 
   @@index([subpedidoId, creadoEn])
   @@map("historial_estados_subpedido")
+}
+
+// ───────────── Pagos en línea (ADR-005; Mercado Pago Checkout Pro, primero SOLO en entorno de prueba) ─────────────
+// Restricciones que Prisma no expresa (CHECK, índice único parcial, solo-inserción): en la migración `<ts>_pagos_en_linea`.
+
+/** Estados del pago (ADR-005 §5.4). El reembolso parcial se ve en `monto_reembolsado` (el pago sigue APROBADO). */
+enum EstadoPago {
+  PENDIENTE
+  EN_PROCESO
+  APROBADO
+  RECHAZADO
+  EXPIRADO
+  CANCELADO
+  REEMBOLSADO
+}
+
+/** PRUEBA: credenciales de prueba de Mercado Pago, sin dinero real. PRODUCCION: no habilitado (requiere decisión). */
+enum EntornoPago {
+  PRUEBA
+  PRODUCCION
+}
+
+enum EstadoReembolso {
+  SOLICITADO
+  APROBADO
+  FALLIDO
+}
+
+/**
+ * Intento de pago en línea de un pedido: una preferencia de Checkout Pro. A lo sumo UNO activo por pedido (índice único
+ * parcial). `id` es la referencia externa que se envía a la pasarela; importes con NUMERIC exacto (nunca coma flotante).
+ */
+model Pago {
+  id               String      @id @db.Uuid
+  pedidoId         String      @map("pedido_id") @db.Uuid
+  proveedor        String
+  entorno          EntornoPago
+  estado           EstadoPago  @default(PENDIENTE)
+  monto            Decimal     @db.Decimal(16, 2)
+  moneda           String      @db.Char(3)
+  /** Preferencia de Checkout Pro y URL a la que se envía al cliente. */
+  preferenciaId    String?     @unique @map("preferencia_id")
+  urlCheckout      String?     @map("url_checkout")
+  /** Pago de la pasarela que aprobó este intento (los demás de la misma preferencia son rechazos o duplicados). */
+  pagoProveedorId  String?     @unique @map("pago_proveedor_id")
+  estadoProveedor  String?     @map("estado_proveedor")
+  detalleProveedor String?     @map("detalle_proveedor")
+  montoReembolsado Decimal     @default(0) @map("monto_reembolsado") @db.Decimal(16, 2)
+  /** Hasta cuándo se puede pagar: nunca después de que venza la reserva del pedido. */
+  venceEn          DateTime    @map("vence_en") @db.Timestamptz(3)
+  creadoEn         DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn    DateTime    @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  pedido     Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  eventos    EventoPago[]
+  reembolsos ReembolsoPago[]
+
+  @@index([pedidoId])
+  @@index([estado, actualizadoEn])
+  @@map("pagos")
+}
+
+/** Auditoría del pago (ADR-005 §7.7): consultas a la pasarela y cambios de estado. Solo inserción (trigger). */
+model EventoPago {
+  id             String      @id @db.Uuid
+  pagoId         String      @map("pago_id") @db.Uuid
+  tipo           String
+  estadoAnterior EstadoPago? @map("estado_anterior")
+  estadoNuevo    EstadoPago? @map("estado_nuevo")
+  /** Datos técnicos (estado y detalle de la pasarela, importes en céntimos). Nunca credenciales ni datos de tarjeta. */
+  detalle        Json?
+  creadoEn       DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  pago Pago @relation(fields: [pagoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([pagoId, creadoEn])
+  @@map("eventos_pago")
+}
+
+/** Cada notificación recibida de la pasarela (también las de firma inválida). `(proveedor, id_solicitud)` la deduplica. */
+model NotificacionPago {
+  id          String    @id @db.Uuid
+  proveedor   String
+  idSolicitud String    @map("id_solicitud")
+  tipo        String?
+  accion      String?
+  recursoId   String?   @map("recurso_id")
+  firmaValida Boolean   @map("firma_valida")
+  resultado   String
+  detalle     String?
+  recibidaEn  DateTime  @default(now()) @map("recibida_en") @db.Timestamptz(3)
+  procesadaEn DateTime? @map("procesada_en") @db.Timestamptz(3)
+
+  @@unique([proveedor, idSolicitud])
+  @@index([recibidaEn])
+  @@map("notificaciones_pago")
+}
+
+/**
+ * Devolución de dinero al cliente: total (compensación de un pago que no se pudo aplicar o duplicado) o parcial (un puesto
+ * canceló su parte de un pedido pagado). `clave` es única e idéntica a la cabecera X-Idempotency-Key de la pasarela.
+ */
+model ReembolsoPago {
+  id                   String          @id @db.Uuid
+  pagoId               String          @map("pago_id") @db.Uuid
+  subpedidoId          String?         @map("subpedido_id") @db.Uuid
+  pagoProveedorId      String          @map("pago_proveedor_id")
+  monto                Decimal         @db.Decimal(16, 2)
+  motivo               String
+  clave                String          @unique
+  estado               EstadoReembolso @default(SOLICITADO)
+  reembolsoProveedorId String?         @map("reembolso_proveedor_id")
+  intentos             Int             @default(0)
+  error                String?
+  creadoEn             DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn        DateTime        @default(now()) @map("actualizado_en") @db.Timestamptz(3)
+
+  pago      Pago       @relation(fields: [pagoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  subpedido Subpedido? @relation(fields: [subpedidoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([estado, creadoEn])
+  @@map("reembolsos_pago")
 }

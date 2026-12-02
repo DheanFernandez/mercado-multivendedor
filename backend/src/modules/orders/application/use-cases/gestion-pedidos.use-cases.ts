@@ -1,11 +1,12 @@
 import { Rol, esAdministrador, type Actor } from '../../../../shared/domain/actor.js';
 import { esUuid, paginar, type Pagina } from '../../../../shared/application/paginacion.js';
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
-import { PedidoNoCancelableError, PedidoNoEncontradoError, SubpedidoNoEncontradoError } from '../../domain/errors.js';
+import { PagoEnLineaEnCursoError, PedidoNoCancelableError, PedidoNoEncontradoError, SubpedidoNoEncontradoError } from '../../domain/errors.js';
 import { EstadoSubpedido, esEstadoSubpedido, puedeTransicionar } from '../../domain/estado-subpedido.js';
 import type { Pedido } from '../../domain/pedido.entity.js';
 import type { Subpedido } from '../../domain/subpedido.entity.js';
 import type { CierreReservaPort, GestionSubpedidosRepository, PuestosPedidosPort, SubpedidoConPedido } from '../ports/gestion.ports.js';
+import { SIN_PAGOS_EN_LINEA, type PagoEnLineaPort } from '../ports/pago-en-linea.port.js';
 import type { PedidoRepository, ResumenPedido } from '../ports/pedido.repository.js';
 import type { RelojPort } from '../ports/reloj.port.js';
 import type { UnidadDeTrabajo } from '../ports/unidad-de-trabajo.port.js';
@@ -143,6 +144,7 @@ export class CambiarEstadoSubpedido {
     private readonly puestos: PuestosPedidosPort,
     private readonly reservas: CierreReservaPort,
     private readonly reloj: RelojPort,
+    private readonly pagos: PagoEnLineaPort = SIN_PAGOS_EN_LINEA,
   ) {}
 
   async ejecutar(actor: Actor, subpedidoId: unknown, estado: unknown): Promise<SubpedidoConPedido> {
@@ -166,6 +168,10 @@ export class CambiarEstadoSubpedido {
     return this.uow.ejecutar(async () => {
       const actual = await this.gestion.bloquear(subpedidoId);
       if (!actual) throw new SubpedidoNoEncontradoError();
+      // ADR-005 §5.4: con un pago en línea en curso, el puesto espera la confirmación de la pasarela antes de preparar.
+      if (estado === E.EN_PREPARACION && actual.subpedido.estado === E.ESPERANDO_PAGO && (await this.pagos.hayPagoEnCurso(actual.pedido.id))) {
+        throw new PagoEnLineaEnCursoError();
+      }
       const nuevo = actual.subpedido.transicionar(estado, { origen: ORIGEN.PUESTO, actorId: actor.id, creadoEn: this.reloj.ahora() });
       await this.gestion.guardarEstado(nuevo.id, nuevo.estado, ultimo(nuevo));
       await cerrarReserva(this.reservas, nuevo, 'CANCELACION_PUESTO');

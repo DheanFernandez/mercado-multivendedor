@@ -1,8 +1,8 @@
 "use client";
 
 import { type ReactNode, useId } from "react";
-import { IconoCategoria, IconoRecargar } from "@/components/iconos";
-import { TONOS } from "@/components/tienda/tonos";
+import { IconoRecargar } from "@/components/iconos";
+import { FotoCategoria } from "@/components/tienda/FotoCategoria";
 import { type ClaveCategoria, claveCategoria } from "@/lib/catalogo";
 import type { Categoria } from "@/lib/tipos";
 
@@ -129,10 +129,8 @@ function BotonCategoria({ clave, activa, alPulsar, children }: { clave: ClaveCat
         activa ? "bg-white font-bold text-marca-700 shadow-sm" : "font-medium text-tinta hover:bg-white/70"
       }`}
     >
-      <span
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${activa ? "bg-marca-500 text-white" : `${TONOS[clave].fondo} ${TONOS[clave].icono}`}`}
-      >
-        <IconoCategoria clave={clave} className="h-[1.05rem] w-[1.05rem]" />
+      <span className={`relative block h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-black/5 ${activa ? "ring-2 ring-marca-600 ring-offset-1" : ""}`}>
+        <FotoCategoria clave={clave} sizes="40px" />
       </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
     </button>

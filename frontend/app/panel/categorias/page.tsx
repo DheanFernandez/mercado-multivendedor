@@ -1,8 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Categorías" }];
 import { Aviso, Cargando, Contenedor, Entrada, claseBoton } from "@/components/comun";
 import { actualizarCategoria, cambiarDisponibilidadCategoria, crearCategoria, listarCategoriasGestion } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
@@ -10,7 +13,7 @@ import type { Categoria } from "@/lib/tipos";
 
 export default function PanelCategorias() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Categorías">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Categorías" ruta={RUTA}>
       {() => <Gestion />}
     </Acceso>
   );
@@ -49,7 +52,7 @@ function Gestion() {
   }
 
   return (
-    <Contenedor titulo="Categorías de productos" acciones={<Link href="/panel" className={claseBoton("secundario")}>← Administración</Link>}>
+    <Contenedor titulo="Categorías de productos" ruta={rutaPanel("ADMINISTRADOR", RUTA)}>
       <form onSubmit={crear} className="mb-6 grid gap-3 rounded-xl border border-crema-200 bg-white p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
         <Entrada etiqueta="Nombre" name="nombre" required maxLength={80} />
         <Entrada etiqueta="Descripción (opcional)" name="descripcion" maxLength={500} />

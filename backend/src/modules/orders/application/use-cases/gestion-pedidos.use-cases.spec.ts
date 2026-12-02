@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Rol, type Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
-import { PedidoNoCancelableError, PedidoNoEncontradoError, SubpedidoNoEncontradoError, TransicionEstadoInvalidaError } from '../../domain/errors.js';
+import { PagoEnLineaEnCursoError, PedidoNoCancelableError, PedidoNoEncontradoError, SubpedidoNoEncontradoError, TransicionEstadoInvalidaError } from '../../domain/errors.js';
 import type { EstadoSubpedido } from '../../domain/estado-subpedido.js';
 import { Pedido } from '../../domain/pedido.entity.js';
 import type { EntradaHistorial } from '../../domain/subpedido.entity.js';
@@ -17,6 +17,7 @@ import {
   ListarPedidos,
   ListarSubpedidosGestion,
 } from './gestion-pedidos.use-cases.js';
+import { ORIGEN_PAGO, PedidosParaPagos } from './pedidos-para-pagos.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const cliente: Actor = { id: id(1), rol: Rol.CLIENTE };
@@ -53,6 +54,7 @@ class Almacen implements PedidoRepository, CierreReservaPort {
   async insertar(p: Pedido) { return p; }
   async guardarDetalle() {}
   async buscarPorId(clienteId: string, pid: string) { const p = this.pedidos.get(pid); return p && p.clienteId === clienteId ? p : null; }
+  async buscarPorIdInterno(pid: string) { return this.pedidos.get(pid) ?? null; }
   async listar(clienteId: string, f: Paginacion): Promise<{ items: ResumenPedido[]; total: number }> {
     const propios = [...this.pedidos.values()].filter((p) => p.clienteId === clienteId);
     return { items: propios.slice(f.desplazamiento, f.desplazamiento + f.limite).map((p) => ({ id: p.id, codigo: p.codigo!, creadoEn: p.creadoEn, estadoGeneral: p.estadoGeneral, totalCentimos: p.totalCentimos, cantidadSubpedidos: p.subpedidos.length })), total: propios.length };
@@ -247,5 +249,47 @@ describe('Expiración de pedidos no recogidos', () => {
     expect(alm.reservas.get(`subpedido:${subB}`)).toBe('CONFIRMADA');
     expect(estadoActual(A.id)).toBe('ESPERANDO_PAGO'); // el pedido vigente no expira
     expect((await new ExpirarPedidosVencidos(uowDe(alm), alm.gestion, alm, reloj).ejecutar()).expirados).toBe(0); // idempotente
+  });
+});
+
+describe('Pago en línea (Mercado Pago, solo entorno de prueba)', () => {
+  const conPagoEnCurso = (enCurso: boolean) => new CambiarEstadoSubpedido(uowDe(alm), alm.gestion, puestos, alm, reloj, { hayPagoEnCurso: async () => enCurso });
+  const fachada = () => new PedidosParaPagos(alm, alm.gestion, alm, reloj);
+
+  it('con un pago en línea en curso ningún puesto lo pasa a preparación como si fuera a cobrarse al recoger (409)', async () => {
+    const sub = subDe(pedido, A.id).id;
+    await expect(conPagoEnCurso(true).ejecutar(ana, sub, 'EN_PREPARACION')).rejects.toBeInstanceOf(PagoEnLineaEnCursoError);
+    expect(estadoActual(A.id)).toBe('ESPERANDO_PAGO');
+    // Cancelar sigue permitido (si luego se aprueba el pago, Pagos devuelve el dinero).
+    expect((await conPagoEnCurso(true).ejecutar(ana, sub, 'CANCELADO')).subpedido.estado).toBe('CANCELADO');
+    expect((await conPagoEnCurso(false).ejecutar(beto, subDe(pedido, B.id).id, 'EN_PREPARACION')).subpedido.estado).toBe('EN_PREPARACION');
+  });
+
+  it('aprobarPago pasa TODOS los puestos a PAGO_APROBADO (origen PAGO) y después cada puesto prepara su parte', async () => {
+    expect(await fachada().aprobarPago(pedido.id)).toEqual({ aprobado: true });
+    expect([estadoActual(A.id), estadoActual(B.id)]).toEqual(['PAGO_APROBADO', 'PAGO_APROBADO']);
+    expect(subDe(alm.pedidos.get(pedido.id)!, A.id).historial.at(-1)).toMatchObject({ origen: ORIGEN_PAGO, actorId: null, estadoNuevo: 'PAGO_APROBADO' });
+    // Idempotente: una segunda aprobación no cambia nada.
+    expect(await fachada().aprobarPago(pedido.id)).toEqual({ aprobado: false, motivo: 'PEDIDO_NO_PAGABLE' });
+    // Ya pagado, la guarda no aplica (no viene de ESPERANDO_PAGO).
+    expect((await conPagoEnCurso(true).ejecutar(ana, subDe(pedido, A.id).id, 'EN_PREPARACION')).subpedido.estado).toBe('EN_PREPARACION');
+    expect(alm.reservas.get(`subpedido:${subDe(pedido, A.id).id}`)).toBe('RESERVADA');
+  });
+
+  it('no aprueba si la reserva venció o si un puesto ya lo tocó; anularPorPago libera solo lo que esperaba', async () => {
+    const vencido = pedidoDe(cliente.id, new Date(AHORA.getTime() - 1), new Date(AHORA.getTime() - 3_600_000));
+    alm.sembrar(vencido);
+    expect(await fachada().aprobarPago(vencido.id)).toEqual({ aprobado: false, motivo: 'RESERVA_VENCIDA' });
+    expect(subDe(alm.pedidos.get(vencido.id)!, A.id).estado).toBe('ESPERANDO_PAGO');
+
+    await cambiar().ejecutar(ana, subDe(pedido, A.id).id, 'EN_PREPARACION');
+    expect(await fachada().aprobarPago(pedido.id)).toEqual({ aprobado: false, motivo: 'PEDIDO_NO_PAGABLE' });
+    expect(estadoActual(B.id)).toBe('ESPERANDO_PAGO');
+    expect(await fachada().anularPorPago(pedido.id)).toBe(1);
+    expect([estadoActual(A.id), estadoActual(B.id)]).toEqual(['EN_PREPARACION', 'CANCELADO']);
+    expect(alm.reservas.get(`subpedido:${subDe(pedido, B.id).id}`)).toBe('LIBERADA');
+    expect(alm.reservas.get(`subpedido:${subDe(pedido, A.id).id}`)).toBe('RESERVADA');
+    expect(await fachada().anularPorPago(pedido.id)).toBe(0);
+    expect(await fachada().aprobarPago(id(999))).toEqual({ aprobado: false, motivo: 'PEDIDO_NO_ENCONTRADO' });
   });
 });

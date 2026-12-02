@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { aMilis } from '../../../shared/domain/cantidad.js';
 import { ErrorDeValidacion } from '../../../shared/domain/errors.js';
 
 export interface LineaDeHuella {
@@ -15,7 +16,8 @@ export function huellaCarrito(lineas: readonly LineaDeHuella[]): string {
   const vistos = new Set<string>();
   for (const l of lineas) {
     if (typeof l.productoId !== 'string' || l.productoId === '' || /[|:]/.test(l.productoId)) throw new ErrorDeValidacion('Producto inválido para la huella.');
-    if (!Number.isInteger(l.cantidad) || l.cantidad < 1) throw new ErrorDeValidacion('Cantidad inválida para la huella.');
+    if (typeof l.cantidad !== 'number' || !(l.cantidad > 0)) throw new ErrorDeValidacion('Cantidad inválida para la huella.');
+    aMilis(l.cantidad); // solo decimales exactos de hasta 3 decimales; un entero se escribe igual que antes («3»), así que las huellas existentes no cambian
     if (vistos.has(l.productoId)) throw new ErrorDeValidacion('Producto repetido en la huella.');
     vistos.add(l.productoId);
   }

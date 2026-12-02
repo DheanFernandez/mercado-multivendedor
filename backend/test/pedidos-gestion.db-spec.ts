@@ -76,7 +76,10 @@ async function llenarCarrito(c: Actor, items: { p: Puesto; cantidad: number }[])
   });
 }
 
-const stock = async (p: Puesto) => obs.inventario.findUniqueOrThrow({ where: { productoId: p.productoId }, select: { stockFisico: true, stockReservado: true } });
+const stock = async (p: Puesto) => {
+  const f = await obs.inventario.findUniqueOrThrow({ where: { productoId: p.productoId }, select: { stockFisico: true, stockReservado: true } });
+  return { stockFisico: Number(f.stockFisico), stockReservado: Number(f.stockReservado) }; // NUMERIC(12,3) llega como Decimal
+};
 const subDe = async (pedidoId: string, p: Puesto) => obs.subpedido.findFirstOrThrow({ where: { pedidoId, puestoId: p.puestoId } });
 const reservasDe = (subpedidoId: string) => obs.reservaInventario.findMany({ where: { claveOperacion: `subpedido:${subpedidoId}` } });
 const movimientosDe = (subpedidoId: string) => obs.movimientoInventario.findMany({ where: { referencia: `subpedido:${subpedidoId}` }, orderBy: { creadoEn: 'asc' } });

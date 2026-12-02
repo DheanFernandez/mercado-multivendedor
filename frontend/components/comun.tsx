@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
+import { type Miga, NavegacionRuta } from "@/components/NavegacionRuta";
 import { ETIQUETA_ESTADO } from "@/lib/formato";
 
 /**
- * Página interior. Escala tipográfica: título 1,75–2 rem con interlineado 1,1 y tracking negativo (los tamaños grandes lo
+ * Página interior. `ruta` (opcional) muestra el botón «Volver a …» y las migas de navegación encima del título. Escala tipográfica: título 1,75–2 rem con interlineado 1,1 y tracking negativo (los tamaños grandes lo
  * necesitan); el subtítulo opcional, a 0,95 rem y como máximo 70 caracteres por línea.
  */
-export function Contenedor({ titulo, descripcion, acciones, children }: { titulo: string; descripcion?: ReactNode; acciones?: ReactNode; children: ReactNode }) {
+export function Contenedor({ titulo, descripcion, acciones, ruta, children }: { titulo: string; descripcion?: ReactNode; acciones?: ReactNode; ruta?: Miga[]; children: ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-7 sm:px-6 sm:pt-10 md:pb-14">
+    // `pb` amplio en móvil: la barra inferior flotante no debe tapar el final de la página.
+    <main className={`mx-auto w-full max-w-6xl flex-1 px-4 pb-32 sm:px-6 md:pb-14 ${ruta ? "pt-3 sm:pt-6" : "pt-7 sm:pt-10"}`}>
+      <NavegacionRuta ruta={ruta} />
       <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinta sm:text-[2rem]">{titulo}</h1>

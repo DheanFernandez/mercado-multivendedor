@@ -19,7 +19,7 @@ const pedido = (clave = 'k1', cliente = uuid(1)) =>
     lineas: [{ productoId: uuid(10), puesto: { id: uuid(20), codigo: 'A-1', nombre: 'A' }, nombre: 'Mango', unidadVenta: 'KILOGRAMO', presentacion: null, cantidad: 1, precioUnitarioCentimos: 100 }],
     reservaVenceEn: new Date(AHORA.getTime() + 60_000), creadoEn: AHORA, generarId: () => uuid(++ids),
   });
-const linea = { productoId: uuid(10), puesto: { id: uuid(20), codigo: 'A-1', nombre: 'A' }, nombre: 'Mango', unidadVenta: 'KILOGRAMO', presentacion: null, cantidad: 2, precioUnitarioCentimos: 100, comprable: true };
+const linea = { productoId: uuid(10), puesto: { id: uuid(20), codigo: 'A-1', nombre: 'A' }, nombre: 'Mango', unidadVenta: 'KILOGRAMO', presentacion: null, cantidad: 2, precioUnitarioCentimos: 100, precioListaCentimos: null, promocion: null, esRegalo: false, comprable: true };
 
 describe('UnidadDeTrabajoEnMemoria', () => {
   it('si el trabajo falla, restaura TODOS los almacenes (rollback) y propaga el error sin reintentar', async () => {

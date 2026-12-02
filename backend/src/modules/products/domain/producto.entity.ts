@@ -16,7 +16,8 @@ export type UnidadVenta = (typeof UnidadVenta)[keyof typeof UnidadVenta];
 export type EstadoPublicacion = 'BORRADOR' | 'PUBLICADO' | 'DESACTIVADO';
 export const MAX_IMAGENES = 5;
 
-export type TipoProcedencia = 'PROPIA' | 'AUTORIZADA';
+/** ILUSTRATIVA: imagen ilustrativa o generada con IA; nunca se presenta como fotografía real del producto del puesto. */
+export type TipoProcedencia = 'PROPIA' | 'AUTORIZADA' | 'ILUSTRATIVA';
 
 /** Procedencia declarada al subir la foto (spec 007, CA-UI-13). Inmutable una vez guardada. */
 export interface ProcedenciaImagen {

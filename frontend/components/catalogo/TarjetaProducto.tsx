@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { IconoCategoria, IconoImagen, IconoTienda } from "@/components/iconos";
 import { TONOS } from "@/components/tienda/tonos";
 import { type ClaveCategoria, claveCategoria } from "@/lib/catalogo";
-import { precioTexto, unidadCorta } from "@/lib/formato";
+import { PrecioProducto } from "@/components/catalogo/PrecioProducto";
 import type { ProductoCatalogo } from "@/lib/tipos";
 
 /**
@@ -34,6 +34,8 @@ export function ImagenProducto({ url, alt, className = "", marcador }: { url?: s
  * se rotulan «Foto ilustrativa» para no atribuirlas a un comerciante. Las fotos que sube un comerciante no llevan rótulo.
  */
 export const esFotoIlustrativa = (url?: string | null) => !!url && new URL(url, "http://x").pathname.startsWith("/demo/productos/");
+/** Imagen ilustrativa: la de stock de la demostración o la que el comerciante declaró ilustrativa / creada con IA. */
+export const imagenEsIlustrativa = (img?: { url?: string | null; ilustrativa?: boolean } | null) => !!img && (img.ilustrativa === true || esFotoIlustrativa(img.url));
 
 /**
  * Espacio de foto vacío: tinte suave de la categoría y su icono sobre un «plato» blanco. Es claramente un marcador, no
@@ -59,8 +61,17 @@ export function MarcadorCategoria({ clave, detalle = false, texto }: { clave: Cl
   );
 }
 
+/**
+ * Rótulo de las fotos de stock. Cristal oscuro con texto blanco: se lee igual sobre fotos claras (fondo blanco del plátano,
+ * del limón) y oscuras (hongos, palta), cosa que un rótulo blanco no lograba. Va en la esquina inferior izquierda, lejos de
+ * la insignia de categoría (arriba) y de la franja «Agotado» (ocupa el borde inferior).
+ */
 export function RotuloIlustrativa({ className = "" }: { className?: string }) {
-  return <span className={`rounded-md bg-black/55 px-1.5 py-0.5 text-[0.65rem] font-medium text-white ${className}`}>Foto ilustrativa</span>;
+  return (
+    <span className={`inline-flex items-center rounded-full bg-tinta/60 px-2 py-0.5 text-[0.65rem] font-medium leading-4 tracking-wide text-white shadow-sm backdrop-blur-md ${className}`}>
+      Foto ilustrativa
+    </span>
+  );
 }
 
 /**
@@ -76,37 +87,35 @@ export function TarjetaProducto({ producto: p, accion }: { producto: ProductoCat
   const clave = claveCategoria(p.categoria.slug, p.categoria.nombre);
   const tono = TONOS[clave];
   return (
-    <article className="group/tarjeta relative flex h-full flex-col rounded-[1.25rem] bg-crema-100 p-2 transition-[transform,box-shadow] duration-200 ease-[var(--ease-salida)] hover:-translate-y-0.5 hover:shadow-flotante sm:p-2.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-      <Link href={`/catalogo/${p.id}`} className="flex flex-1 flex-col rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2">
-        <div className={`relative aspect-[4/3] overflow-hidden rounded-2xl ${tono.tinte}`}>
+    <article className="group/tarjeta relative flex h-full flex-col rounded-[1.375rem] bg-white p-1.5 shadow-tarjeta ring-1 ring-crema-200 transition-[transform,box-shadow] duration-200 ease-[var(--ease-salida)] hover:-translate-y-0.5 hover:shadow-flotante hover:ring-marca-200 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-marca-600 sm:p-2 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+      <Link href={`/catalogo/${p.id}`} className="flex flex-1 flex-col rounded-2xl outline-none">
+        <div className={`relative aspect-[4/3] overflow-hidden rounded-[1.1rem] ${tono.tinte}`}>
           <ImagenProducto
             url={img?.url}
             alt={img?.textoAlternativo ?? p.nombre}
             className="transition-transform duration-500 ease-[var(--ease-salida)] group-hover/tarjeta:scale-[1.04] motion-reduce:transition-none"
             marcador={<MarcadorCategoria clave={clave} />}
           />
-          {esFotoIlustrativa(img?.url) && <RotuloIlustrativa className="absolute right-2 top-2" />}
+          {imagenEsIlustrativa(img) && <RotuloIlustrativa className={`absolute left-2 ${p.disponible === false ? "bottom-8" : "bottom-2"}`} />}
           {p.disponible === false && (
             <span className="absolute inset-x-0 bottom-0 bg-tinta/75 py-1 text-center text-xs font-bold text-white">Agotado</span>
           )}
-          <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-lg bg-white/95 px-2 py-0.5 text-[0.72rem] font-semibold text-marca-800 shadow-sm">
+          <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/95 px-2.5 py-0.5 text-[0.72rem] font-semibold text-marca-800 shadow-sm">
             {p.categoria.nombre}
           </span>
         </div>
-        {/* Jerarquía: nombre → detalle → puesto → precio. Alineado a la izquierda para recorrer la rejilla de un vistazo. */}
+        {/* Jerarquía: foto → nombre → descripción → puesto → precio → acción. Alineado a la izquierda para recorrer la rejilla de un vistazo. */}
         <div className="flex flex-1 flex-col px-1.5 pb-0.5 pt-3 sm:px-2">
           <h3 className="line-clamp-2 text-[0.98rem] font-semibold leading-snug text-tinta sm:text-[1.05rem]">{p.nombre}</h3>
           {extracto && <p className="mt-0.5 line-clamp-1 max-w-full text-[0.8rem] text-tinta-suave">{extracto}</p>}
-          <p className="mt-1.5 flex max-w-full items-center gap-1.5 text-xs text-tinta-suave">
-            <IconoTienda className="h-3.5 w-3.5 shrink-0 text-marca-600" />
-            <span className="truncate">
+          {/* El puesto puede ocupar dos líneas: antes el nombre se cortaba y no se sabía a quién se le compraba. */}
+          <p className="mt-2 flex max-w-full items-start gap-1.5 text-xs leading-snug text-tinta-media">
+            <IconoTienda className="mt-px h-3.5 w-3.5 shrink-0 text-marca-600" />
+            <span className="line-clamp-2">
               Puesto {p.puesto.codigo} · {p.puesto.nombre}
             </span>
           </p>
-          <p data-precio className="mt-auto flex flex-wrap items-baseline gap-x-1 pt-2.5">
-            <span className="text-xl font-bold tabular-nums tracking-tight text-marca-700">{precioTexto(p.precio)}</span>
-            <span className="text-xs font-medium text-tinta-suave">/ {unidadCorta(p.unidadVenta)}</span>
-          </p>
+          <PrecioProducto precio={p.precio} unidadVenta={p.unidadVenta} oferta={p.oferta} />
         </div>
       </Link>
       {accion && <div className="pt-2 empty:hidden">{accion}</div>}

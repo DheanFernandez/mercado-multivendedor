@@ -2,9 +2,11 @@
 
 import { type FormEvent, useState } from "react";
 import { Aviso } from "@/components/comun";
-import { IconoCanasta, IconoMas, IconoMenos, IconoPapelera } from "@/components/iconos";
+import { MiniaturaProducto } from "@/components/catalogo/MiniaturaProducto";
+import { IconoMas, IconoMenos, IconoPapelera } from "@/components/iconos";
 import { actualizarCantidadCarrito, quitarDelCarrito } from "@/lib/api";
 import { MAX_CANTIDAD, mensajeErrorCarrito, textoEstadoLinea, validarCantidad } from "@/lib/carrito";
+import { cantidadMinima, esFraccionable, formatearCantidad, nombreUnidadPlural, pasoCantidad, restarCantidades, sumarCantidades, textoNumero } from "@/lib/cantidades";
 import { precioTexto, unidadCorta } from "@/lib/formato";
 import type { Carrito, LineaCarrito as Linea } from "@/lib/tipos";
 import { useSesionCaducada } from "@/lib/useSesionCaducada";
@@ -21,7 +23,7 @@ const claseAccionTexto =
  * no cruzar solicitudes (plan R4). Los botones −/+ envían la cantidad ±1 con la misma operación que «Actualizar».
  */
 export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (carrito: Carrito) => void }) {
-  const [texto, setTexto] = useState(String(linea.cantidad));
+  const [texto, setTexto] = useState(textoNumero(linea.cantidad));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sesionCaducada = useSesionCaducada();
@@ -30,6 +32,11 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
   const noDisponible = linea.estado === "NO_DISPONIBLE";
   // El servidor decide (R4); estos límites solo evitan enviar solicitudes que rechazaría con seguridad.
   const tope = Math.min(MAX_CANTIDAD, linea.disponible);
+  // Peso y volumen: de un cuarto en un cuarto; el resto de unidades, de uno en uno (se puede escribir cualquier valor válido).
+  const salto = pasoCantidad(linea.unidadVenta);
+  const minimo = cantidadMinima(linea.unidadVenta);
+  const fraccionable = esFraccionable(linea.unidadVenta);
+  const textoSalto = fraccionable ? `${textoNumero(salto)} ${nombreUnidadPlural(linea.unidadVenta)}` : "uno";
 
   async function ejecutar(operacion: () => Promise<Carrito>) {
     if (enviando) return;
@@ -46,12 +53,12 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
 
   function actualizar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const v = validarCantidad(texto);
+    const v = validarCantidad(texto, linea.unidadVenta);
     if (!v.ok) return setError(v.mensaje);
     void ejecutar(() => actualizarCantidadCarrito(linea.productoId, v.valor));
   }
 
-  const paso = (delta: 1 | -1) => void ejecutar(() => actualizarCantidadCarrito(linea.productoId, linea.cantidad + delta));
+  const paso = (delta: 1 | -1) => void ejecutar(() => actualizarCantidadCarrito(linea.productoId, delta > 0 ? sumarCantidades(linea.cantidad, salto) : restarCantidades(linea.cantidad, salto)));
 
   const quitar = (
     <button
@@ -71,24 +78,55 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
     </span>
   );
 
+  // Regalo de una promoción: se muestra sin costo y sin controles (no se edita ni se quita; depende de lo que compró).
+  if (linea.esRegalo) {
+    return (
+      <li data-estado={linea.estado} data-regalo className="flex gap-3 py-4 sm:gap-4 sm:py-5">
+        <MiniaturaProducto productoId={linea.productoId} className="h-[4.5rem] w-[4.5rem] sm:h-24 sm:w-24" />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 font-semibold text-tinta">
+            {linea.nombre}
+            <span className="rounded-full bg-marca-600 px-2 py-0.5 text-xs font-bold text-white">Regalo</span>
+          </p>
+          <p className="text-sm text-tinta-suave">
+            {formatearCantidad(linea.cantidad, linea.unidadVenta)}
+            {linea.precioLista && (
+              <>
+                {" · "}
+                <s>{precioTexto(linea.precioLista)} / {unidadCorta(linea.unidadVenta ?? "")}</s>
+              </>
+            )}
+          </p>
+          {linea.promocion && <p className="text-sm font-medium text-marca-800">{linea.promocion}</p>}
+        </div>
+        <p data-subtotal-linea className="shrink-0 text-base font-bold text-marca-700">Gratis</p>
+      </li>
+    );
+  }
+
   return (
     <li
       data-estado={linea.estado}
-      className={`flex gap-3 py-4 sm:gap-4 ${aviso ? "-mx-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-2" : ""}`}
+      className={`flex gap-3 py-4 sm:gap-4 sm:py-5 ${aviso ? "-mx-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-2" : ""}`}
     >
-      <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-crema-100 text-marca-700 sm:h-20 sm:w-20">
-        <IconoCanasta className="h-6 w-6 sm:h-8 sm:w-8" />
-      </div>
+      <MiniaturaProducto productoId={linea.productoId} className="h-[4.5rem] w-[4.5rem] sm:h-24 sm:w-24" />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             {linea.nombre && <p className="font-semibold text-tinta">{linea.nombre}</p>}
             {linea.precioUnitario && (
               <p className="text-sm text-tinta-suave">
-                <span>{precioTexto(linea.precioUnitario)}</span> / {unidadCorta(linea.unidadVenta ?? "")}
+                {linea.precioLista && (
+                  <>
+                    <s data-precio-original>{precioTexto(linea.precioLista)} / {unidadCorta(linea.unidadVenta ?? "")}</s>
+                    <br />
+                  </>
+                )}
+                <span className={linea.precioLista ? "font-semibold text-marca-700" : ""}>{precioTexto(linea.precioUnitario)}</span> / {unidadCorta(linea.unidadVenta ?? "")}
                 {linea.presentacion ? ` · ${linea.presentacion}` : ""}
               </p>
             )}
+            {linea.promocion && <p className="text-sm font-medium text-marca-800">{linea.promocion}</p>}
             {aviso && <p className="text-sm font-medium text-amber-800">{aviso}</p>}
           </div>
           {linea.subtotal && (
@@ -104,24 +142,29 @@ export function LineaCarrito({ linea, alCambiar }: { linea: Linea; alCambiar: (c
           </div>
         ) : (
           <form onSubmit={actualizar} noValidate className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
-            <div className="inline-flex items-center rounded-xl bg-crema-100 p-0.5">
-              <button type="button" className={claseBotonPaso} aria-label={`Restar uno a ${nombre}`} disabled={enviando || linea.cantidad <= 1} onClick={() => paso(-1)}>
+            <div className="inline-flex items-center rounded-xl bg-crema-100 p-0.5 ring-1 ring-crema-200">
+              <button type="button" className={claseBotonPaso} aria-label={`Restar ${textoSalto} a ${nombre}`} disabled={enviando || restarCantidades(linea.cantidad, salto) < minimo} onClick={() => paso(-1)}>
                 <IconoMenos className="h-4 w-4" />
               </button>
               <input
                 aria-label={`Cantidad de ${nombre}`}
-                inputMode="numeric"
+                inputMode={fraccionable ? "decimal" : "numeric"}
                 autoComplete="off"
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
                 disabled={enviando}
-                className="w-11 border-0 bg-transparent px-1 py-1.5 sm:w-14 text-center text-sm font-medium text-tinta focus:outline-none focus:ring-2 focus:ring-marca-600/30 disabled:text-tinta-suave"
+                className={`${fraccionable ? "w-14 sm:w-16" : "w-11 sm:w-14"} border-0 bg-transparent px-1 py-1.5 text-center text-sm font-medium text-tinta focus:outline-none focus:ring-2 focus:ring-marca-600/30 disabled:text-tinta-suave`}
               />
-              <button type="button" className={claseBotonPaso} aria-label={`Sumar uno a ${nombre}`} disabled={enviando || linea.cantidad >= tope} onClick={() => paso(1)}>
+              <button type="button" className={claseBotonPaso} aria-label={`Sumar ${textoSalto} a ${nombre}`} disabled={enviando || sumarCantidades(linea.cantidad, salto) > tope} onClick={() => paso(1)}>
                 <IconoMas className="h-4 w-4" />
               </button>
             </div>
-            <button type="submit" className={`${claseAccionTexto} text-marca-800 hover:bg-marca-50`} disabled={enviando}>
+            {/* Solo se muestra al escribir una cantidad distinta (o al enfocarlo con el teclado): los botones −/+ ya actualizan. */}
+            <button
+              type="submit"
+              className={`${claseAccionTexto} text-marca-800 hover:bg-marca-50 ${texto.trim() === textoNumero(linea.cantidad) ? "sr-only focus-visible:not-sr-only" : "animate-aparecer"}`}
+              disabled={enviando}
+            >
               Actualizar
             </button>
             {quitar}

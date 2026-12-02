@@ -77,18 +77,17 @@ test.describe("trabajador de puesto", () => {
 
     await page.getByRole("button", { name: /Palta fuerte/ }).click();
     const inventario = page.getByRole("region", { name: "Inventario" });
-    const disponible = inventario.locator("dt", { hasText: "Disponible" }).locator("xpath=following-sibling::dd[1]");
-    await expect(disponible).toHaveText(/^\d+$/);
-    const antes = Number(await disponible.textContent());
-    await inventario.getByLabel("Tipo de movimiento").selectOption("INGRESO");
-    await inventario.getByLabel("Cantidad", { exact: true }).fill("2");
-    await inventario.getByRole("button", { name: "Registrar movimiento" }).click();
-    await expect(disponible).toHaveText(String(antes + 2));
+    const disponible = inventario.getByTestId("existencias-Disponible");
+    await expect(disponible).toHaveText(/^[\d.]+ kg$/);
+    const antes = Number((await disponible.textContent())!.replace(" kg", ""));
+    await inventario.getByLabel("Cantidad en kg").fill("2");
+    await inventario.getByRole("button", { name: "Registrar ingreso" }).click();
+    await expect(disponible).toHaveText(`${antes + 2} kg`);
     await inventario.getByLabel("Tipo de movimiento").selectOption("AJUSTE");
-    await inventario.getByLabel("Cantidad", { exact: true }).fill("-2");
+    await inventario.getByLabel("Cantidad en kg").fill("2");
     await inventario.getByLabel(/Motivo/).fill("Reversión de la prueba automática (trabajador)");
-    await inventario.getByRole("button", { name: "Registrar movimiento" }).click();
-    await expect(disponible).toHaveText(String(antes));
+    await inventario.getByRole("button", { name: "Registrar corrección" }).click();
+    await expect(disponible).toHaveText(`${antes} kg`);
   });
 
   test("el servidor limita al trabajador: no edita precios, no publica y no toca otros puestos", async ({ request }) => {

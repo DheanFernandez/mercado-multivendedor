@@ -2,7 +2,7 @@ import { Rol, esAdministrador, type Actor } from '../../../../shared/domain/acto
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
 import { esUuid, paginar, type Pagina } from '../../../../shared/application/paginacion.js';
 import { ProductoNoEncontradoError } from '../../domain/errors.js';
-import { cantidadEntera } from '../../domain/stock.js';
+import { cantidadParaUnidad, cantidadPositiva } from '../../../../shared/domain/cantidad.js';
 import type {
   ExistenciasProducto,
   InventarioRepository,
@@ -17,7 +17,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoManual[] = ['INGRESO', 'DEVOLUCION'
 const CLAVE = /^[A-Za-z0-9:_.-]{1,100}$/;
 const MAX_ITEMS = 50;
 
-type Propiedad = { productoId: string; puestoId: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] };
+type Propiedad = { productoId: string; puestoId: string; unidadVenta: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] };
 
 /**
  * Carga el producto y exige acceso: el titular (lectura y escritura), el trabajador ASIGNADO al puesto (lectura y
@@ -40,7 +40,7 @@ async function cargarConAcceso(productoId: unknown, actor: Actor, propiedad: Pro
   return p;
 }
 
-const sinExistencias = (p: Propiedad): ExistenciasProducto => ({ productoId: p.productoId, puestoId: p.puestoId, stockFisico: 0, stockReservado: 0, stockDisponible: 0 });
+const sinExistencias = (p: Propiedad): ExistenciasProducto => ({ productoId: p.productoId, puestoId: p.puestoId, unidadVenta: p.unidadVenta, stockFisico: 0, stockReservado: 0, stockDisponible: 0 });
 
 /** RF12 · HU14: ingresos, devoluciones y ajustes (deltas atómicos). RF13: cada uno genera un movimiento. */
 export class RegistrarMovimientoStock {
@@ -51,14 +51,15 @@ export class RegistrarMovimientoStock {
     const p = await cargarConAcceso(productoId, actor, this.propiedad, true);
     if (typeof c.tipo !== 'string' || !TIPOS_MANUALES.includes(c.tipo as TipoMovimientoManual)) throw new ErrorDeValidacion('El tipo debe ser INGRESO, DEVOLUCION o AJUSTE.');
     const tipo = c.tipo as TipoMovimientoManual;
-    const delta = cantidadEntera(c.cantidad, { permitirNegativa: tipo === 'AJUSTE' });
+    // Peso y volumen admiten hasta 3 decimales (0.25, 10.5); las unidades indivisibles, solo enteros.
+    const delta = cantidadParaUnidad(c.cantidad, p.unidadVenta, { permitirNegativa: tipo === 'AJUSTE' });
     let motivo: string | null = null;
     if (c.motivo !== undefined && c.motivo !== null) {
       if (typeof c.motivo !== 'string' || c.motivo.trim().length > 200) throw new ErrorDeValidacion('El motivo debe ser texto de hasta 200 caracteres.');
       motivo = c.motivo.trim() || null;
     }
     if (tipo === 'AJUSTE' && !motivo) throw new ErrorDeValidacion('Un ajuste requiere indicar el motivo.');
-    return this.inventario.variarStock({ productoId: p.productoId, puestoId: p.puestoId, tipo, delta, motivo, actorId: actor.id });
+    return { ...(await this.inventario.variarStock({ productoId: p.productoId, puestoId: p.puestoId, tipo, delta, motivo, actorId: actor.id })), unidadVenta: p.unidadVenta };
   }
 }
 
@@ -68,7 +69,8 @@ export class ConsultarInventarioProducto {
 
   async ejecutar(productoId: string, actor: Actor): Promise<ExistenciasProducto> {
     const p = await cargarConAcceso(productoId, actor, this.propiedad, false);
-    return (await this.inventario.obtener(p.productoId)) ?? sinExistencias(p);
+    const existencias = await this.inventario.obtener(p.productoId);
+    return existencias ? { ...existencias, unidadVenta: p.unidadVenta } : sinExistencias(p);
   }
 }
 
@@ -122,6 +124,21 @@ export class ConsultarDisponibilidad {
   }
 }
 
+/**
+ * Disponible de varios productos leído por la TRANSACCIÓN en curso (la que crea un pedido): permite al pedido decidir cuánto de un
+ * regalo puede entregar con lo mismo que luego reservará. Fuera de una unidad de trabajo lee igual que `ConsultarDisponibilidades`.
+ */
+export class ConsultarDisponibilidadesEnUnidad {
+  constructor(private readonly inventario: InventarioRepository) {}
+
+  async ejecutar(productoIds: readonly string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(productoIds)];
+    if (ids.length === 0) return new Map();
+    if (!ids.every(esUuid)) throw new ErrorDeValidacion('El producto no es válido.');
+    return this.inventario.disponiblesEnTransaccion(ids);
+  }
+}
+
 const MAX_CONSULTA_DISPONIBILIDAD = 100;
 
 /**
@@ -158,7 +175,7 @@ export class ReservarInventario {
       if (!esUuid(i?.productoId)) throw new ErrorDeValidacion('El producto no es válido.');
       if (vistos.has(i.productoId)) throw new ErrorDeValidacion('Un producto no puede repetirse en la misma reserva.');
       vistos.add(i.productoId);
-      return { productoId: i.productoId, cantidad: cantidadEntera(i.cantidad) };
+      return { productoId: i.productoId, cantidad: cantidadPositiva(i.cantidad) };
     });
     if (!(c.expiraEn instanceof Date) || Number.isNaN(c.expiraEn.getTime()) || c.expiraEn.getTime() <= this.reloj().getTime()) {
       throw new ErrorDeValidacion('El vencimiento de la reserva debe ser una fecha futura.');

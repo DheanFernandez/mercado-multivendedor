@@ -1,4 +1,5 @@
 /** Dobles de prueba en memoria (solo para pruebas). Aplican las mismas reglas que la consulta SQL del repositorio real. */
+import { sumar } from '../../../../shared/domain/cantidad.js';
 import { UnidadDeTrabajoRequeridaError } from '../../../../shared/domain/unidad-de-trabajo.error.js';
 import type { CarritoRepository, DisponibilidadPort, ItemGuardado, ProductoVendible, ProductosVendiblesLotePort, ProductoVendiblePort, ResultadoAgregar } from '../ports/ports.js';
 
@@ -20,8 +21,8 @@ export class CarritoEnMemoria implements CarritoRepository {
       items.push({ productoId: c.productoId, puestoId: c.puestoId, cantidad: c.cantidad });
       return { resultado: 'AGREGADO', cantidad: c.cantidad };
     }
-    if (existente.cantidad + c.cantidad > c.tope) return { resultado: 'SUPERA_TOPE' };
-    existente.cantidad += c.cantidad;
+    if (sumar(existente.cantidad, c.cantidad) > c.tope) return { resultado: 'SUPERA_TOPE' };
+    existente.cantidad = sumar(existente.cantidad, c.cantidad);
     return { resultado: 'AGREGADO', cantidad: existente.cantidad };
   }
   async fijarCantidad(c: { usuarioId: string; productoId: string; cantidad: number }) {

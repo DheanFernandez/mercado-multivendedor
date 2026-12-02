@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorDeValidacion } from '../../../../shared/domain/errors.js';
 import { UnidadDeTrabajoRequeridaError } from '../../../../shared/domain/unidad-de-trabajo.error.js';
+import type { PromocionVigente } from '../../../promotions/index.js';
 import type { CarritoRepository, ItemGuardado, ProductoVendible } from '../ports/ports.js';
 import { ObtenerCarritoParaPedido, VaciarCarritoDelPedido } from './pedido.use-cases.js';
 import { CarritoEnMemoria, ProductosVendiblesLoteFalsos } from './test-doubles.js';
@@ -67,7 +68,7 @@ describe('ObtenerCarritoParaPedido', () => {
     const r = await carrito.conUnidad(() => obtener.ejecutar(CLIENTE));
     expect(r.lineas.find((l) => l.productoId === id(10))).toMatchObject({ comprable: true });
     expect(r.lineas.find((l) => l.productoId === id(11))).toEqual({
-      productoId: id(11), puesto: null, nombre: null, unidadVenta: null, presentacion: null, cantidad: 2, precioUnitarioCentimos: null, comprable: false,
+      productoId: id(11), puesto: null, nombre: null, unidadVenta: null, presentacion: null, cantidad: 2, precioUnitarioCentimos: null, precioListaCentimos: null, promocion: null, esRegalo: false, comprable: false,
     });
   });
 
@@ -122,5 +123,47 @@ describe('VaciarCarritoDelPedido', () => {
   it('rechaza un identificador de cliente inválido', async () => {
     const { vaciar, carrito } = montar([]);
     await expect(carrito.conUnidad(() => vaciar.ejecutar('abc'))).rejects.toBeInstanceOf(ErrorDeValidacion);
+  });
+});
+
+describe('ObtenerCarritoParaPedido con promociones', () => {
+  const base = { puestoId: PUESTO_A.id, vigenteHasta: null, precioOfertaCentimos: null, compraMinima: null, beneficio: null, cantidadRegalo: null, porcentajeDescuento: null };
+  const palta = { ...base, id: 'promo-1', productoId: id(10), productoNombre: 'Palta fuerte' };
+  const montarConPromos = (promos: PromocionVigente[], disponibles: Record<string, number> = {}) => {
+    const carrito = new CarritoEnMemoria();
+    const lote = new ProductosVendiblesLoteFalsos({ [id(10)]: vendible(10, 'Palta fuerte', 850), [id(11)]: vendible(11, 'Mango Kent', 600) });
+    const promociones = { vigentes: async (ids: readonly string[]) => promos.filter((p) => ids.includes(p.productoId)) };
+    const inventario = { disponible: async () => 0, disponiblesEnUnidad: async (ids: readonly string[]) => new Map(ids.map((i) => [i, disponibles[i] ?? 0] as const)) };
+    return { carrito, obtener: new ObtenerCarritoParaPedido(carrito, lote, promociones, inventario) };
+  };
+
+  it('precio de oferta: la línea trae el precio efectivo, el de lista y el texto de la promoción', async () => {
+    const { obtener, carrito } = montarConPromos([{ ...palta, tipo: 'PRECIO_OFERTA', precioOfertaCentimos: 690 }]);
+    await agregar(carrito, CLIENTE, id(10), PUESTO_A.id, 2);
+    const r = await carrito.conUnidad(() => obtener.ejecutar(CLIENTE));
+    expect(r.lineas).toEqual([expect.objectContaining({ productoId: id(10), precioUnitarioCentimos: 690, precioListaCentimos: 850, promocion: 'Oferta', esRegalo: false })]);
+  });
+
+  it('regalo: se añade una línea sin costo del producto regalado, limitada a lo disponible, en el mismo puesto', async () => {
+    const regalo: PromocionVigente = { ...palta, tipo: 'REGALO', compraMinima: 2, cantidadRegalo: 1, beneficio: { productoId: id(11), nombre: 'Mango Kent', unidadVenta: 'KILOGRAMO', presentacion: null, precioCentimos: 600 } };
+    const { obtener, carrito } = montarConPromos([regalo], { [id(11)]: 5 });
+    await agregar(carrito, CLIENTE, id(10), PUESTO_A.id, 4);
+    const r = await carrito.conUnidad(() => obtener.ejecutar(CLIENTE));
+    const g = r.lineas.find((l) => l.esRegalo)!;
+    expect(g).toMatchObject({ productoId: id(11), cantidad: 2, precioUnitarioCentimos: 0, precioListaCentimos: 600, promocion: 'Regalo por tu compra de Palta fuerte', puesto: PUESTO_A, comprable: true });
+    // Sin existencias del regalo: no se entrega (el pedido no falla).
+    const sin = montarConPromos([regalo], { [id(11)]: 0 });
+    await agregar(sin.carrito, CLIENTE, id(10), PUESTO_A.id, 4);
+    expect((await sin.carrito.conUnidad(() => sin.obtener.ejecutar(CLIENTE))).lineas.some((l) => l.esRegalo)).toBe(false);
+  });
+
+  it('descuento en otro producto: rebaja el otro producto del carrito al llegar a la compra mínima', async () => {
+    const desc: PromocionVigente = { ...palta, tipo: 'DESCUENTO_OTRO', compraMinima: 3, porcentajeDescuento: 20, beneficio: { productoId: id(11), nombre: 'Mango Kent', unidadVenta: 'KILOGRAMO', presentacion: null, precioCentimos: 600 } };
+    const { obtener, carrito } = montarConPromos([desc]);
+    await agregar(carrito, CLIENTE, id(10), PUESTO_A.id, 3);
+    await agregar(carrito, CLIENTE, id(11), PUESTO_A.id, 2);
+    const r = await carrito.conUnidad(() => obtener.ejecutar(CLIENTE));
+    expect(r.lineas.find((l) => l.productoId === id(11))).toMatchObject({ precioUnitarioCentimos: 480, precioListaCentimos: 600 });
+    expect(r.lineas.find((l) => l.productoId === id(10))).toMatchObject({ precioUnitarioCentimos: 850, precioListaCentimos: null });
   });
 });

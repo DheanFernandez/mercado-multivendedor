@@ -17,6 +17,7 @@ import {
 } from '../application/ports/pedido.repository.js';
 import { estadoGeneral } from '../domain/estado-general.js';
 import { Pedido } from '../domain/pedido.entity.js';
+import { cantidadDesdeColumna, textoCanonico } from '../../../shared/domain/cantidad.js';
 import { centimosDesdeDecimal, decimalDesdeCentimos } from './importes.js';
 
 /** Prefijo de la clave del bloqueo consultivo por cliente (research D3). */
@@ -60,9 +61,12 @@ export function aPedido(f: FilaPedido): Pedido {
         nombre: l.nombreProducto,
         unidadVenta: l.unidadVenta,
         presentacion: l.presentacion,
-        cantidad: l.cantidad,
+        cantidad: cantidadDesdeColumna(l.cantidad),
         precioUnitarioCentimos: centimosDesdeDecimal(l.precioUnitario),
         subtotalCentimos: centimosDesdeDecimal(l.subtotal),
+        precioListaCentimos: l.precioLista === null ? null : centimosDesdeDecimal(l.precioLista),
+        promocion: l.promocion,
+        esRegalo: l.esRegalo,
       })),
       historial: s.historial.map((h) => ({ estadoAnterior: h.estadoAnterior, estadoNuevo: h.estadoNuevo, origen: h.origen, actorId: h.actorId, creadoEn: h.creadoEn })),
     })),
@@ -152,9 +156,12 @@ export class PrismaPedidoRepository implements PedidoRepository {
           nombreProducto: l.nombre,
           unidadVenta: l.unidadVenta as UnidadVenta,
           presentacion: l.presentacion,
-          cantidad: l.cantidad,
+          cantidad: textoCanonico(l.cantidad),
           precioUnitario: decimalDesdeCentimos(l.precioUnitarioCentimos),
           subtotal: decimalDesdeCentimos(l.subtotalCentimos),
+          precioLista: l.precioListaCentimos === null ? null : decimalDesdeCentimos(l.precioListaCentimos),
+          promocion: l.promocion,
+          esRegalo: l.esRegalo,
         })),
       ),
     });
@@ -175,6 +182,12 @@ export class PrismaPedidoRepository implements PedidoRepository {
   async buscarPorId(clienteId: string, id: string): Promise<Pedido | null> {
     if (!esUuid(clienteId) || !esUuid(id)) return null;
     const f = await db(this.prisma).pedido.findFirst({ where: { id, clienteId }, include: INCLUIR });
+    return f ? aPedido(f) : null;
+  }
+
+  async buscarPorIdInterno(id: string): Promise<Pedido | null> {
+    if (!esUuid(id)) return null;
+    const f = await db(this.prisma).pedido.findUnique({ where: { id }, include: INCLUIR });
     return f ? aPedido(f) : null;
   }
 

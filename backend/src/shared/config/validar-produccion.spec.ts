@@ -39,4 +39,10 @@ describe('problemasConfiguracionProduccion', () => {
     }
     expect(problemasConfiguracionProduccion({ ...PROD, PEDIDOS_RESERVA_MINUTOS: '0' }).join(' ')).toMatch(/PEDIDOS_RESERVA_MINUTOS/);
   });
+
+  it('no admite Mercado Pago de producción y exige confirmar los pagos de prueba', () => {
+    expect(problemasConfiguracionProduccion({ ...PROD, MERCADOPAGO_ENTORNO: 'produccion' }).join(' ')).toMatch(/no está autorizado/);
+    expect(problemasConfiguracionProduccion({ ...PROD, MERCADOPAGO_ENTORNO: 'prueba' }).join(' ')).toMatch(/MERCADOPAGO_PRUEBA_EN_PRODUCCION/);
+    expect(problemasConfiguracionProduccion({ ...PROD, MERCADOPAGO_ENTORNO: 'prueba', MERCADOPAGO_PRUEBA_EN_PRODUCCION: 'si' })).toEqual([]);
+  });
 });

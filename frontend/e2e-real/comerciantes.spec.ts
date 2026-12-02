@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { AUTH_ADMIN, AUTH_CLIENTE, firmarToken, iniciarSesion } from "./sesion";
 
@@ -127,6 +127,71 @@ test("cada comerciante publica, cambia el precio y registra inventario SOLO en s
   await page.goto("/panel/productos");
   await expect(page.getByText(`E2E Tomate Alfa ${sufijo}`)).toBeVisible();
   await expect(page.getByText(`E2E Arroz Beta ${sufijo}`)).toHaveCount(0);
+});
+
+/** PNG válido de 1 × 1 px (firma real, no solo la extensión). */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/** Fila de producto_imagenes en mercado_dev (solo lectura): procedencia, huella y quién la declaró. */
+function filaImagen(imagenId: string): { procedencia: string; sha256: string; bytes: number; declarada_por: string; ruta: string } | null {
+  const salida = execFileSync(process.execPath, ["-e", `
+    const pg = require('pg'); const c = new pg.Client({ connectionString: process.env.DEV_DATABASE_URL });
+    c.connect().then(async () => { await c.query('begin transaction read only');
+      const r = await c.query('select procedencia::text, sha256, bytes, "declaradaPorId"::text declarada_por, ruta from producto_imagenes where id = $1', [process.argv[1]]);
+      process.stdout.write(JSON.stringify(r.rows[0] ?? null)); await c.query('rollback'); await c.end(); });`, imagenId], { cwd: "../backend", encoding: "utf8", env: process.env });
+  return JSON.parse(salida);
+}
+
+test("fotos en almacenamiento local: el titular sube, consulta y elimina; nadie más puede", async ({ request }) => {
+  const subir = (sub: string | null, productoId: string, archivo: { buffer: Buffer; mimeType: string; name: string }, extra: Record<string, string> = {}) =>
+    request.post(`${API}/api/v1/productos/${productoId}/imagenes`, {
+      headers: sub ? h(sub) : {},
+      multipart: { archivo, procedencia: "PROPIA", confirmacion: "true", textoAlternativo: "Foto de prueba", ...extra },
+    });
+  const png = { buffer: PNG, mimeType: "image/png", name: "foto.png" };
+
+  // Aislamiento: nadie más que el titular sube a su producto.
+  expect((await subir(cuentas.b.authId, estado.productoA!, png)).status()).toBe(403);
+  expect((await subir(AUTH_CLIENTE, estado.productoA!, png)).status()).toBe(403);
+  expect((await subir(null, estado.productoA!, png)).status()).toBe(401);
+  // Formato y contenido: firma real, tipo admitido, tamaño y procedencia obligatoria.
+  expect((await subir(cuentas.a.authId, estado.productoA!, { buffer: Buffer.from("<svg onload=alert(1)>"), mimeType: "image/png", name: "x.png" })).status()).toBe(400);
+  expect((await subir(cuentas.a.authId, estado.productoA!, { buffer: PNG, mimeType: "text/html", name: "x.html" })).status()).toBe(400);
+  expect([400, 413]).toContain((await subir(cuentas.a.authId, estado.productoA!, { buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 1), mimeType: "image/png", name: "x.png" })).status());
+  expect((await subir(cuentas.a.authId, estado.productoA!, png, { confirmacion: "false" })).status()).toBe(400);
+
+  // El titular sube: la URL apunta al almacenamiento local de la API y sirve exactamente los mismos bytes.
+  const r = await subir(cuentas.a.authId, estado.productoA!, png);
+  expect(r.status(), await r.text()).toBe(201);
+  const imagen = ((await r.json()) as { imagenes: { id: string; url: string; procedencia: string }[] }).imagenes[0]!;
+  expect(imagen.url).toMatch(new RegExp(`^${API}/almacen-local/${estado.productoA}/[0-9a-f-]{36}\.png$`));
+  expect(imagen.procedencia).toBe("PROPIA");
+  const servida = await request.get(imagen.url);
+  expect(servida.status()).toBe(200);
+  expect(servida.headers()["content-type"]).toBe("image/png");
+  expect(servida.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(servida.headers()["content-security-policy"]).toContain("sandbox");
+  expect(sha256(await servida.body())).toBe(sha256(PNG));
+  // Procedencia y huella SHA-256 guardadas en PostgreSQL, declaradas por el titular.
+  const fila = filaImagen(imagen.id)!;
+  expect(fila).toMatchObject({ procedencia: "PROPIA", sha256: sha256(PNG), bytes: PNG.length, declarada_por: cuentas.a.usuarioId });
+  // Aparece en el catálogo público, sin rótulo de foto ilustrativa (no es de /demo/productos/).
+  const cat = (await (await request.get(`${API}/api/v1/catalogo/productos/${estado.productoA}`)).json()) as { imagenes: { url: string }[] };
+  expect(cat.imagenes[0]?.url).toBe(imagen.url);
+
+  // Nadie más la elimina; tampoco se puede leer nada fuera del directorio.
+  for (const sub of [cuentas.b.authId, AUTH_CLIENTE]) {
+    expect((await request.delete(`${API}/api/v1/productos/${estado.productoA}/imagenes/${imagen.id}`, { headers: h(sub) })).status()).toBe(403);
+  }
+  for (const ruta of ["..%2f..%2fpackage.json", "%2e%2e/%2e%2e/.env", ".env", `${estado.productoA}/..%2f..%2fpackage.json`]) {
+    expect((await request.get(`${API}/almacen-local/${ruta}`)).status(), ruta).not.toBe(200);
+  }
+
+  // El titular la elimina: desaparece de la base y del disco.
+  expect((await request.delete(`${API}/api/v1/productos/${estado.productoA}/imagenes/${imagen.id}`, { headers: h(cuentas.a.authId) })).ok()).toBe(true);
+  expect(filaImagen(imagen.id)).toBeNull();
+  expect((await request.get(imagen.url)).status()).toBe(404);
 });
 
 test("un pedido de los dos puestos: cada comerciante ve y atiende SOLO su parte", async ({ request, page, context }) => {

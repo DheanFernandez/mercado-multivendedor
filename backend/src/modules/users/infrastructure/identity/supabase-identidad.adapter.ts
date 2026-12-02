@@ -45,6 +45,10 @@ export class SupabaseIdentidadAdapter implements ProveedorIdentidad {
     if (res.ok) return datos;
     const codigo = datos.error_code ?? '';
     if (codigo === 'user_already_exists' || codigo === 'email_exists') throw new IdentidadYaExisteError();
+    // Límite de correos o de intentos de Supabase (con su SMTP por defecto es muy bajo): se dice, no se confunde con un error de configuración.
+    if (res.status === 429 || codigo.startsWith('over_')) {
+      throw new ErrorServicioNoDisponible('Se alcanzó el límite de correos de confirmación del servicio de autenticación. Espere unos minutos antes de intentarlo de nuevo.');
+    }
     if (codigo === 'weak_password' || res.status === 422 || res.status === 400) {
       throw new ErrorDeValidacion(datos.msg ?? datos.message ?? 'Los datos de acceso no son válidos.');
     }

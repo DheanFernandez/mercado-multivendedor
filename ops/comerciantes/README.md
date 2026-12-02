@@ -49,8 +49,9 @@ de comprador existente no se eleva.
 | 0 | Asistente | API local con Supabase Auth real (`api-auth-real`, puerto 3100) y frontend en 3002 | `GET /api/v1/salud` → 200 (UTC) |
 | 1 | Titular de cada cuenta | Crea su cuenta en Supabase Auth: Dashboard → Authentication → Users → *Add user*, con su propio correo, y la confirma. La API local no tiene clave de servicio, así que «Crear cuenta» en 3002 responde 503 | — |
 | 2 | Titular | Copia el *User UID* de cada cuenta (Authentication → Users). No es un secreto; nunca se comparten contraseñas ni tokens | — |
-| 3 | Asistente, **con aprobación expresa para el rol de administración** | `cd backend && npm run db:dev:vincular -- --auth-id <UID admin> --email <correo admin> --nombres … --apellidos … --rol ADMINISTRADOR` | `node ../ops/comerciantes/verificar-cuenta-dev.mjs <correo admin>` → «Supabase (vinculada)», ADMINISTRADOR |
-| 4 | Asistente | `npm run db:dev:vincular -- --auth-id <UID comerciante> --email <correo comerciante> --nombres … --apellidos …` (queda como cliente) | Verificador → CLIENTE |
+| 2b | Asistente (solo lectura) | `node ops/comerciantes/comprobar-identidad.mjs <UID admin> <UID comerciante>`: en Supabase Auth, que exista, esté confirmada y no bloqueada; en `mercado_dev`, que ni el UID ni el correo estén vinculados | Ambas «APTA para vincular» |
+| 3 | Asistente, **solo con autorización expresa para ese UID como administrador** | `node ops/comerciantes/comprobar-identidad.mjs <UID admin> --vincular ADMINISTRADOR --confirmo`. Repite las comprobaciones y toma el correo de Supabase | `cd backend && node ../ops/comerciantes/verificar-cuenta-dev.mjs <correo>` → «Supabase (vinculada)», ADMINISTRADOR |
+| 4 | Asistente, **solo con autorización expresa para ese UID** | `node ops/comerciantes/comprobar-identidad.mjs <UID comerciante> --vincular CLIENTE --confirmo`. Queda como cliente hasta el paso 5 | Verificador → CLIENTE |
 | 5 | Administrador, en 3002 | Inicia sesión → Administración → Comerciantes → *Dar de alta a un comerciante con cuenta* (rol, perfil y primer puesto) | Verificador → COMERCIANTE, comercio y puesto activos |
 | 6 | Comerciante, en 3002 | Inicia sesión con «Quiero vender» → *Mi puesto*. Crea y publica un producto, cambia su precio y registra un ingreso de stock | Verificador → productos publicados, movimientos de stock |
 | 7 | Comprador (su cuenta existente) | Agrega el producto al carrito y confirma el pedido (recojo y pago presencial) | Verificador → pedidos recibidos |
@@ -68,3 +69,29 @@ autorizar el Storage de producción (no recomendado).
 | Alta desde el panel, publicación, precio, inventario y pedidos por puesto, y 403 entre puestos | Sí (`e2e-real/comerciantes.spec.ts`) | Pendiente: pasos 3 a 9 |
 | Inicio de sesión de comprador y compra | Sí | Sí (cuenta del usuario, etapa anterior) |
 | Subida de fotos | Sí (con Storage simulado en las pruebas de la API) | Pendiente (Storage) |
+
+## Recuperación de contraseña: cómo funciona y cómo diagnosticarla
+
+El enlace del correo de Supabase sirve **una sola vez** y, con el flujo por defecto (PKCE), solo en el **mismo navegador y perfil**
+donde se pidió el correo y para la **solicitud más reciente**: al pedirlo, el navegador guarda un verificador
+(cookie `sb-<proyecto>-auth-token-code-verifier`) que el enlace necesita al volver a `/actualizar-contrasena?code=…`.
+
+La librería de Supabase **ignora en silencio** un `?code=` si no encuentra ese verificador (no intenta el canje ni devuelve
+error), y el enlace queda gastado aunque no se pueda usar. Por eso `/actualizar-contrasena` ahora explica la causa:
+
+| Lo que ve | Causa | Qué hacer |
+|---|---|---|
+| «Enlace ya usado o caducado» · `otp_expired` | El enlace ya se abrió una vez (un segundo clic, una recarga, otra pestaña) o caducó | Pedir uno nuevo y abrirlo **una sola vez** |
+| «El enlace no coincide con este navegador» · `sin_verificador` | Se abrió en otro navegador o perfil (o se borraron las cookies) | Pedir uno nuevo y abrirlo en el navegador donde se pidió |
+| «El enlace no coincide con este navegador» · `bad_code_verifier` | Se pidió más de una vez y se abrió el enlace de un correo anterior | Usar solo el correo más reciente |
+| «Falta el enlace de recuperación» | Se entró a la página sin enlace ni sesión | Pedir el correo desde «Recuperar contraseña» |
+
+El «código técnico» que muestra la página es solo el nombre del error; nunca el código del enlace ni un token.
+
+**Sin consumir correos:** `frontend/e2e-real/recuperacion.spec.ts` reproduce todos estos casos en un navegador real contra un
+Supabase Auth falso local (`supabase-falso.ts`, que valida PKCE como el real).
+
+**Opcional, más robusto (requiere permisos en Supabase; NO aplicado):** la página ya admite un enlace con `token_hash`,
+que se confirma con un botón y por tanto no se gasta con un escáner de correo, una recarga ni al abrirlo en otro navegador.
+Exige cambiar la plantilla «Reset Password» de Authentication → Email Templates para que el enlace sea
+`{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`.

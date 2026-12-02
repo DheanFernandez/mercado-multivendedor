@@ -14,6 +14,7 @@ import {
   type GestionSubpedidosRepository,
   type PuestosPedidosPort,
 } from './application/ports/gestion.ports.js';
+import { PAGO_EN_LINEA_PORT, type PagoEnLineaPort } from './application/ports/pago-en-linea.port.js';
 import { PEDIDO_REPOSITORY, type PedidoRepository } from './application/ports/pedido.repository.js';
 import { RELOJ_PORT, type RelojPort } from './application/ports/reloj.port.js';
 import { RESERVA_INVENTARIO_PORT, type ReservaInventarioPort } from './application/ports/reserva-inventario.port.js';
@@ -27,12 +28,14 @@ import {
   ListarPedidos,
   ListarSubpedidosGestion,
 } from './application/use-cases/gestion-pedidos.use-cases.js';
+import { PedidosParaPagos } from './application/use-cases/pedidos-para-pagos.js';
 import { PedidosController } from './entry-adapters/pedidos.controller.js';
 import {
   CarritoAdapter,
   ConfiguracionReservaEntornoAdapter,
   GeneradorCodigoCriptografico,
   InventarioAdapter,
+  PagoEnLineaPrismaAdapter,
   PostgresUnidadDeTrabajo,
   PuestosPedidosAdapter,
   RelojSistema,
@@ -95,7 +98,7 @@ export class ExpiracionPeriodicaPedidos implements OnModuleInit, OnModuleDestroy
   }
 }
 
-/** Pedidos y subpedidos (spec 003 + checkout mínimo de recojo con pago presencial, 2026-11-30). */
+/** Pedidos y subpedidos (spec 003 + checkout de recojo: pago presencial o, en PRUEBA, Mercado Pago). */
 @Module({
   imports: [CartModule, InventoryModule, MerchantsModule],
   controllers: [PedidosController],
@@ -131,8 +134,9 @@ export class ExpiracionPeriodicaPedidos implements OnModuleInit, OnModuleDestroy
     },
     {
       provide: CambiarEstadoSubpedido,
-      useFactory: (u: UnidadDeTrabajo, g: GestionSubpedidosRepository, p: PuestosPedidosPort, r: CierreReservaPort, reloj: RelojPort) => new CambiarEstadoSubpedido(u, g, p, r, reloj),
-      inject: [UNIDAD_DE_TRABAJO, GESTION_SUBPEDIDOS_REPOSITORY, PUESTOS_PEDIDOS_PORT, CIERRE_RESERVA_PORT, RELOJ_PORT],
+      useFactory: (u: UnidadDeTrabajo, g: GestionSubpedidosRepository, p: PuestosPedidosPort, r: CierreReservaPort, reloj: RelojPort, pagos: PagoEnLineaPort) =>
+        new CambiarEstadoSubpedido(u, g, p, r, reloj, pagos),
+      inject: [UNIDAD_DE_TRABAJO, GESTION_SUBPEDIDOS_REPOSITORY, PUESTOS_PEDIDOS_PORT, CIERRE_RESERVA_PORT, RELOJ_PORT, PAGO_EN_LINEA_PORT],
     },
     {
       provide: ExpirarPedidosVencidos,
@@ -140,6 +144,14 @@ export class ExpiracionPeriodicaPedidos implements OnModuleInit, OnModuleDestroy
       inject: [UNIDAD_DE_TRABAJO, GESTION_SUBPEDIDOS_REPOSITORY, CIERRE_RESERVA_PORT, RELOJ_PORT],
     },
     ExpiracionPeriodicaPedidos,
+    { provide: PAGO_EN_LINEA_PORT, useClass: PagoEnLineaPrismaAdapter },
+    {
+      provide: PedidosParaPagos,
+      useFactory: (p: PedidoRepository, g: GestionSubpedidosRepository, r: CierreReservaPort, reloj: RelojPort) => new PedidosParaPagos(p, g, r, reloj),
+      inject: [PEDIDO_REPOSITORY, GESTION_SUBPEDIDOS_REPOSITORY, CIERRE_RESERVA_PORT, RELOJ_PORT],
+    },
   ],
+  /** API pública para el módulo Pagos (`orders/index.ts`). */
+  exports: [PedidosParaPagos],
 })
 export class OrdersModule {}

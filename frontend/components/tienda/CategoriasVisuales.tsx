@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { IconoCategoria, IconoRecargar } from "@/components/iconos";
-import { TONOS } from "@/components/tienda/tonos";
+import { IconoRecargar } from "@/components/iconos";
+import { FotoCategoria } from "@/components/tienda/FotoCategoria";
 import { type ClaveCategoria, claveCategoria } from "@/lib/catalogo";
 import type { Categoria } from "@/lib/tipos";
 
@@ -15,7 +15,8 @@ interface Carga {
 type Modo = { tipo: "enlace" } | { tipo: "boton"; activa?: string; alElegir: (categoriaId: string | undefined) => void };
 
 /**
- * Categorías visuales (spec 004, E4; CA-UI-04, CA-UI-09): «Todos» y las categorías de la API, con icono en un círculo.
+ * Categorías visuales (spec 004, E4; CA-UI-04, CA-UI-09): «Todos» y las categorías de la API, con su fotografía en un círculo;
+ * la elegida lleva un anillo y el nombre en negrita.
  * Desplazables en horizontal en móvil. Modo «enlace» (inicio: llevan al catálogo filtrado) o «botón» (catálogo: filtran al
  * instante, con `aria-pressed`). Nunca usa una lista fija de categorías.
  */
@@ -28,22 +29,21 @@ export function CategoriasVisuales({ categorias, modo, etiqueta, className = "" 
 
   const contenido = (
     <>
-      <ul className="sin-barra -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 pt-1 sm:mx-0 sm:gap-4 sm:px-0 lg:justify-between">
+      <ul className="sin-barra -mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 pt-1 sm:mx-0 sm:scroll-px-0 sm:gap-4 sm:px-0 lg:justify-between">
         {items.map((c) => {
           const activa = modo.tipo === "boton" && modo.activa === c.id;
-          const tono = TONOS[c.clave];
-          const circulo = `flex h-16 w-16 items-center justify-center rounded-[1.25rem] transition duration-200 sm:h-[4.75rem] sm:w-[4.75rem] sm:rounded-3xl ${
-            activa ? "bg-marca-500 text-white shadow-md" : `${tono.fondo} ${tono.icono} group-hover:-translate-y-0.5 group-hover:shadow-md`
+          const circulo = `relative block h-[4.5rem] w-[4.5rem] overflow-hidden rounded-full bg-white shadow-[0_10px_22px_-12px_rgb(28_31_29/0.45)] ring-1 ring-black/5 transition-[transform,box-shadow] duration-200 ease-[var(--ease-salida)] sm:h-[6.5rem] sm:w-[6.5rem] ${
+            activa ? "ring-[3px] ring-marca-600 ring-offset-2" : "motion-safe:[@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-hover:shadow-[0_14px_26px_-12px_rgb(28_31_29/0.5)]"
           }`;
           const contenido = (
             <>
               <span className={circulo}>
-                <IconoCategoria clave={c.clave} className="h-7 w-7 sm:h-8 sm:w-8" />
+                <FotoCategoria clave={c.clave} sizes="(min-width: 640px) 96px, 72px" />
               </span>
               <span className={`line-clamp-2 text-center text-xs leading-tight sm:text-[0.8rem] ${activa ? "font-bold text-marca-700" : "font-medium text-tinta"}`}>{c.nombre}</span>
             </>
           );
-          const clase = "group flex w-[4.5rem] flex-col items-center gap-1.5 rounded-2xl p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 sm:w-[5.5rem]";
+          const clase = "group flex w-[4.75rem] flex-col items-center gap-2 rounded-2xl p-1 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 active:scale-[0.96] motion-reduce:active:scale-100 sm:w-[7.5rem]";
           return (
             <li key={c.id ?? "todas"} className="shrink-0 snap-start">
               {modo.tipo === "enlace" ? (
@@ -60,8 +60,8 @@ export function CategoriasVisuales({ categorias, modo, etiqueta, className = "" 
         })}
         {!lista && !categorias.error &&
           Array.from({ length: 6 }, (_, i) => (
-            <li key={`e${i}`} aria-hidden="true" className="flex w-[4.5rem] shrink-0 animate-pulse flex-col items-center gap-1.5 p-1 sm:w-[5.5rem]">
-              <span className="h-16 w-16 rounded-[1.25rem] bg-crema-200 sm:h-[4.75rem] sm:w-[4.75rem] sm:rounded-3xl" />
+            <li key={`e${i}`} aria-hidden="true" className="flex w-[4.75rem] shrink-0 animate-pulse flex-col items-center gap-2 p-1 sm:w-[7.5rem]">
+              <span className="h-[4.5rem] w-[4.5rem] rounded-full bg-crema-200 sm:h-[6.5rem] sm:w-[6.5rem]" />
               <span className="h-2.5 w-12 rounded bg-crema-200" />
             </li>
           ))}

@@ -6,6 +6,8 @@
  * - `FRONTEND_URL` debe ser https (CORS restringido a ese único origen).
  * - `DATABASE_URL` debe existir y no apuntar a la base local de desarrollo o de pruebas.
  * - `PEDIDOS_RESERVA_MINUTOS` y `PEDIDOS_EXPIRACION_SEGUNDOS` deben ser válidas (pedidos y su expiración).
+ * - Mercado Pago (2026-12-02): `MERCADOPAGO_ENTORNO=produccion` no está autorizado; `prueba` (dinero simulado) solo con
+ *   `MERCADOPAGO_PRUEBA_EN_PRODUCCION=si`, para que un despliegue público nunca ofrezca pagos de prueba por descuido.
  * Devuelve la lista de problemas (vacía si todo está bien); `main.ts` aborta si hay alguno.
  */
 export function problemasConfiguracionProduccion(env: Record<string, string | undefined>): string[] {
@@ -27,8 +29,13 @@ export function problemasConfiguracionProduccion(env: Record<string, string | un
   if (!frontend || frontend.protocol !== 'https:' || esLocal(frontend)) problemas.push('FRONTEND_URL debe ser el origen https del frontend (CORS).');
   // Pedidos: sin plazo de reserva no se pueden crear (503); sin expiración, lo no recogido deja el stock reservado.
   if (!/^[1-9][0-9]{0,7}$/.test(env['PEDIDOS_RESERVA_MINUTOS'] ?? '')) problemas.push('PEDIDOS_RESERVA_MINUTOS debe ser un número entero de minutos (plazo para recoger el pedido).');
+  // Las fotos de producción van a Supabase Storage: el almacenamiento en disco local es solo para desarrollo.
+  if ((env['ALMACEN_LOCAL_DIR'] ?? '').trim() !== '') problemas.push('ALMACEN_LOCAL_DIR no se admite en producción: las fotos se guardan en Supabase Storage.');
   const exp = env['PEDIDOS_EXPIRACION_SEGUNDOS'] ?? '';
   if (!/^[1-9][0-9]{1,4}$/.test(exp) || Number(exp) > 86_400) problemas.push('PEDIDOS_EXPIRACION_SEGUNDOS debe estar entre 10 y 86400 (expiración periódica de pedidos no recogidos).');
+  const mp = (env['MERCADOPAGO_ENTORNO'] ?? '').trim().toLowerCase();
+  if (mp === 'produccion' || mp === 'producción') problemas.push('MERCADOPAGO_ENTORNO=produccion no está autorizado (credenciales reales y modelo de distribución pendientes de aprobación).');
+  else if (mp !== '' && (env['MERCADOPAGO_PRUEBA_EN_PRODUCCION'] ?? '').trim() !== 'si') problemas.push('MERCADOPAGO_ENTORNO=prueba en producción exige MERCADOPAGO_PRUEBA_EN_PRODUCCION=si (los pagos serían simulados).');
   const db = url('DATABASE_URL');
   if (!db || esLocal(db) || /mercado_(dev|test)$/.test(db.pathname)) problemas.push('DATABASE_URL debe apuntar a la base de producción (no a mercado_dev ni mercado_test locales).');
   return problemas;

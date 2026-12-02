@@ -100,7 +100,7 @@ describe('persistencia exacta (CA-O3, CA-O5, RF31)', () => {
     expect(subs).toEqual(p.subpedidos.map((s) => ({ puesto_id: s.puestoId, puesto_codigo: s.puesto.codigo, puesto_nombre: s.puesto.nombre, estado: 'ESPERANDO_PAGO', subtotal: (s.subtotalCentimos / 100).toFixed(2), creado: BASE })));
 
     const lineas = await obs.$queryRaw<{ producto_id: string; nombre: string; unidad: string; presentacion: string | null; cantidad: number; precio: string; subtotal: string }[]>`
-      SELECT l.producto_id::text, l.nombre_producto AS nombre, l.unidad_venta::text AS unidad, l.presentacion, l.cantidad, l.precio_unitario::text AS precio, l.subtotal::text
+      SELECT l.producto_id::text, l.nombre_producto AS nombre, l.unidad_venta::text AS unidad, l.presentacion, l.cantidad::float8 AS cantidad, l.precio_unitario::text AS precio, l.subtotal::text
         FROM lineas_pedido l JOIN subpedidos s ON s.id = l.subpedido_id WHERE s.pedido_id = ${p.id}::uuid ORDER BY l.producto_id`;
     const esperado = new Map([[P[0]!.productoId, ['0.10', '0.30', 3]], [P[1]!.productoId, ['19.99', '59.97', 3]], [P[2]!.productoId, ['6.50', '13.00', 2]]]);
     for (const l of lineas) expect([l.precio, l.subtotal, l.cantidad]).toEqual(esperado.get(l.producto_id));

@@ -1,0 +1,32 @@
+[
+  {
+    "archivo": "frescura.mp4",
+    "poster": "frescura.webp",
+    "titulo": "Supermarket Grocery Products (13083756734).webm",
+    "autor": "USDAgov",
+    "licencia": "Public domain",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Supermarket_Grocery_Products_(13083756734).webm",
+    "ilustrativo": true,
+    "cambios": "Fragmento de 8 s (desde 12,5 s) de una toma original de 1920 × 1080 (coles de Bruselas, calabacines y vainitas en exhibición), reducido a 1600 × 900, sin audio y recomprimido a MP4 (H.264) y WebM (VP9)",
+    "segundos": 8,
+    "sha256": "8edc2b2e659506d3e5d0770cd5edea73810c686808d1ab4d98f7d6a861639318",
+    "sha256Poster": "eb3acc4d3747a7e46ed18db57d935ec3d6933a8e3e385d34aeaebd230b4aa28b",
+    "archivoWebm": "frescura.webm",
+    "sha256Webm": "6039adbc352a24f9b1537a9a41405bcdcef41d9e67934ba7de4f9521d35ad7e7"
+  },
+  {
+    "archivo": "comerciantes.mp4",
+    "poster": "comerciantes.webp",
+    "titulo": "Supermarket Grocery Products (13083756734).webm",
+    "autor": "USDAgov",
+    "licencia": "Public domain",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Supermarket_Grocery_Products_(13083756734).webm",
+    "ilustrativo": true,
+    "cambios": "Fragmento de 8 s (desde 77,5 s) de una toma original de 1920 × 1080 (berenjenas moradas y blancas, de cerca), reducido a 1600 × 900, sin audio y recomprimido a MP4 (H.264) y WebM (VP9)",
+    "segundos": 8,
+    "sha256": "aabd0ae9613444183ced0708715f16a2277ddc00004d56bf12019b92308fbe49",
+    "sha256Poster": "398cafcadd3db51846743a96ecb234713aa9d33ab8cba180d596b092c44bcb59",
+    "archivoWebm": "comerciantes.webm",
+    "sha256Webm": "85416ad643fb6bc10f1c9cbc94ab832906cc5abc094d2837a3ec61206b4591e6"
+  }
+]

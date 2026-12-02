@@ -10,8 +10,13 @@ export interface LineaParaPedido {
   unidadVenta: string | null;
   presentacion: string | null;
   cantidad: number;
-  /** Céntimos enteros; null si no es comprable. */
+  /** Céntimos enteros, YA con la promoción aplicada; null si no es comprable. */
   precioUnitarioCentimos: number | null;
+  /** Precio antes de la promoción; null si no hubo. */
+  precioListaCentimos: number | null;
+  promocion: string | null;
+  /** Línea entregada sin costo por una promoción (precio 0). */
+  esRegalo: boolean;
   comprable: boolean;
 }
 

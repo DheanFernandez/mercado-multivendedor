@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
 import { InventarioProducto } from "@/components/panel/InventarioProducto";
 import { Aviso, Cargando, Contenedor, Insignia, Paginacion, Seleccion } from "@/components/comun";
 import { listarProductos, listarPuestos } from "@/lib/api";
 import { useCarga } from "@/lib/hooks";
+import { rutaPanel } from "@/lib/panel";
 import type { Perfil } from "@/lib/tipos";
 
 const LIMITE = 20;
+const RUTA: Miga[] = [{ texto: "Inventario" }];
 
 /**
  * Inventario por puesto. Comerciante: sus puestos. Trabajador: los puestos asignados por la administración. Ambos
@@ -16,7 +19,7 @@ const LIMITE = 20;
  */
 export default function PanelInventario() {
   return (
-    <Acceso roles={["COMERCIANTE", "TRABAJADOR_PUESTO", "ADMINISTRADOR"]} titulo="Inventario">
+    <Acceso roles={["COMERCIANTE", "TRABAJADOR_PUESTO", "ADMINISTRADOR"]} titulo="Inventario" ruta={RUTA}>
       {(perfil) => <Inventario perfil={perfil} />}
     </Acceso>
   );
@@ -43,7 +46,7 @@ function Inventario({ perfil }: { perfil: Perfil }) {
   }, [elegido]);
 
   return (
-    <Contenedor titulo="Inventario">
+    <Contenedor titulo="Inventario" ruta={rutaPanel(perfil.rol, RUTA)}>
       <p className="mb-6 max-w-2xl text-sm text-tinta-media">
         {soloLectura
           ? "Consulta de existencias de todos los puestos. Los movimientos los registran el comerciante o su personal."
