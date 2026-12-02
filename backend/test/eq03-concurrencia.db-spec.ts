@@ -69,7 +69,7 @@ async function medir(nombre: string, clientes: number, stock: number, iteracione
     const exitos = res.filter((r) => r.ok).length;
     const faltas = res.filter((r) => !r.ok && r.error instanceof StockInsuficienteError).length;
     noControlados += res.length - exitos - faltas;
-    const [fila] = await prisma.$queryRaw<{ r: number; f: number }[]>`SELECT stock_reservado AS r, stock_fisico AS f FROM inventarios WHERE id = ${inventarioId}::uuid`;
+    const [fila] = await prisma.$queryRaw<{ r: number; f: number }[]>`SELECT stock_reservado::float8 AS r, stock_fisico::float8 AS f FROM inventarios WHERE id = ${inventarioId}::uuid`;
     if (fila!.r > fila!.f) incompatibles++;
     if (exitos !== stock || faltas !== clientes - stock || fila!.r !== stock) incorrectas++;
   }

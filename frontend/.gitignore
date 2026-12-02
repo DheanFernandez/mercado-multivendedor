@@ -46,3 +46,18 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# Fotos de demostración (spec 004, E3; D1): solo locales, con su procedencia.json; nunca se versionan ni se despliegan.
+/public/demo/productos/*
+!/public/demo/productos/.gitkeep
+!/public/demo/productos/procedencia.json
+
+# Fotos de portada de categoría (derechos de publicación SIN confirmar): solo locales, nunca se versionan ni se despliegan.
+# En producción cada categoría se dibuja con su icono (FotoCategoria.tsx); solo se versiona el registro de procedencia.
+/public/categorias/*
+!/public/categorias/procedencia.json
+
+# Imágenes de vista previa del carrusel (autoría y licencia SIN verificar): solo locales, nunca se versionan ni se despliegan.
+/public/escenarios-preview/*
+!/public/escenarios-preview/.gitkeep
+!/public/escenarios-preview/procedencia.json

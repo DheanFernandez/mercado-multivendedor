@@ -5,6 +5,12 @@
  */
 export const HOST_PERMITIDOS = ['127.0.0.1', 'localhost', '[::1]'];
 export const PUERTO_PRUEBAS = '55433';
+/**
+ * Puertos admitidos: 55433 (contenedor Docker `mercado-test-db`) y 55434 (PostgreSQL 17 nativo del equipo, servicio
+ * `postgresql-x64-17`, autorizado por el responsable el 2026-11-30). En ambos se sigue exigiendo localhost y la base
+ * `mercado_test`: `mercado_dev`, que vive en el mismo servidor nativo, queda rechazada.
+ */
+export const PUERTOS_PRUEBAS = ['55433', '55434'];
 export const BASE_PRUEBAS = 'mercado_test';
 export const URL_PRUEBAS_POR_DEFECTO = `postgresql://postgres:test@127.0.0.1:${PUERTO_PRUEBAS}/${BASE_PRUEBAS}`;
 const REMOTAS = /supabase|neon\.tech|pooler|amazonaws|azure|render\.com|railway|aiven|cockroach|planetscale|timescale|elephantsql|heroku/i;
@@ -21,7 +27,7 @@ export function evaluarBaseAislada(url) {
   }
   if (u.protocol !== 'postgresql:' && u.protocol !== 'postgres:') return { ok: false, motivo: 'el protocolo no es PostgreSQL' };
   if (!HOST_PERMITIDOS.includes(u.hostname)) return { ok: false, motivo: `el servidor «${u.hostname}» no es local (solo ${HOST_PERMITIDOS.join(', ')})` };
-  if (u.port !== PUERTO_PRUEBAS) return { ok: false, motivo: `el puerto «${u.port || 'por defecto'}» no es el de la base de pruebas (${PUERTO_PRUEBAS})` };
+  if (!PUERTOS_PRUEBAS.includes(u.port)) return { ok: false, motivo: `el puerto «${u.port || 'por defecto'}» no es el de la base de pruebas (${PUERTOS_PRUEBAS.join(' o ')})` };
   if (u.pathname.replace(/^\//, '') !== BASE_PRUEBAS) return { ok: false, motivo: `la base de datos no es «${BASE_PRUEBAS}»` };
   return { ok: true };
 }

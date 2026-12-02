@@ -115,7 +115,7 @@ describe('Carrito multivendedor (HTTP)', () => {
     await post({ productoId: MANGO }).expect(400);
     await post({ productoId: MANGO, cantidad: 0 }).expect(400);
     await post({ productoId: MANGO, cantidad: -1 }).expect(400);
-    await post({ productoId: MANGO, cantidad: 1.5 }).expect(400);
+    await post({ productoId: MANGO, cantidad: 1.0005 }).expect(400); // más de 3 decimales
     await post({ productoId: MANGO, cantidad: '2' }).expect(400);
     await http().patch(`/api/v1/carrito/items/${MANGO}`).set(cliente).send({}).expect(400);
     await http().patch('/api/v1/carrito/items/no-uuid').set(cliente).send({ cantidad: 1 }).expect(400);

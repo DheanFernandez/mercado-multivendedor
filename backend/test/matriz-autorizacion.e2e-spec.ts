@@ -24,7 +24,7 @@ const CLIENTES: Identidad[] = ['cliente'];
 const cabecera = (i: Identidad) =>
   i === 'anonimo' ? {} : bearer({ cliente: U.CLIENTE, trabajador: U.TRABAJADOR, comercianteAjeno: U.COM_B, comercianteTitular: U.COM_A, administrador: U.ADMIN }[i]);
 
-interface Ruta { metodo: 'get' | 'post' | 'patch' | 'delete'; ruta: string; cuerpo?: object; permitidos: Identidad[]; nota?: string }
+interface Ruta { metodo: 'get' | 'post' | 'put' | 'patch' | 'delete'; ruta: string; cuerpo?: object; permitidos: Identidad[]; nota?: string }
 
 describe('AC04 · matriz de autorización rol × ruta', () => {
   let app: INestApplication;
@@ -34,7 +34,9 @@ describe('AC04 · matriz de autorización rol × ruta', () => {
   beforeAll(async () => {
     const h = await crearAppEnMemoria();
     app = h.app;
-    const { comercianteA, puestoA, categoria, producto, imagen } = h.ids;
+    const { comercianteA, puestoA, puestoB, categoria, producto, imagen } = h.ids;
+    const trabajador = uid(U.TRABAJADOR);
+    const ASIGNADO: Identidad[] = ['trabajador']; // trabajador asignado al puesto A (permisos limitados)
     const objetivo = uid(U.OBJETIVO);
     // Las operaciones de escritura se envían sin efecto (cuerpos vacíos o idempotentes): la medición evalúa la AUTORIZACIÓN.
     rutas = [
@@ -52,9 +54,12 @@ describe('AC04 · matriz de autorización rol × ruta', () => {
       { metodo: 'patch', ruta: `/api/v1/comerciantes/${comercianteA}`, cuerpo: {}, permitidos: ADMIN },
       { metodo: 'patch', ruta: `/api/v1/comerciantes/${comercianteA}/estado`, cuerpo: { activo: true }, permitidos: ADMIN },
       { metodo: 'post', ruta: '/api/v1/puestos', cuerpo: {}, permitidos: ADMIN },
-      { metodo: 'get', ruta: '/api/v1/puestos', permitidos: [...ADMIN, ...COMERCIANTES] },
+      { metodo: 'get', ruta: '/api/v1/puestos', permitidos: [...ADMIN, ...COMERCIANTES, ...ASIGNADO] },
       { metodo: 'get', ruta: '/api/v1/puestos/publicos', permitidos: TODOS },
-      { metodo: 'get', ruta: `/api/v1/puestos/${puestoA}`, permitidos: [...ADMIN, 'comercianteTitular'] },
+      { metodo: 'get', ruta: `/api/v1/puestos/${puestoA}`, permitidos: [...ADMIN, 'comercianteTitular', ...ASIGNADO] },
+      { metodo: 'get', ruta: `/api/v1/puestos/${puestoA}/trabajadores`, permitidos: [...ADMIN, 'comercianteTitular'] },
+      { metodo: 'put', ruta: `/api/v1/puestos/${puestoA}/trabajadores/${trabajador}`, permitidos: ADMIN, nota: 'idempotente' },
+      { metodo: 'delete', ruta: `/api/v1/puestos/${puestoB}/trabajadores/${trabajador}`, permitidos: ADMIN, nota: 'sin asignación previa → 404 tras autorizar' },
       { metodo: 'patch', ruta: `/api/v1/puestos/${puestoA}`, cuerpo: {}, permitidos: ADMIN },
       { metodo: 'patch', ruta: `/api/v1/puestos/${puestoA}/estado`, cuerpo: { activo: true }, permitidos: ADMIN },
       { metodo: 'get', ruta: '/api/v1/categorias', permitidos: TODOS },
@@ -63,23 +68,30 @@ describe('AC04 · matriz de autorización rol × ruta', () => {
       { metodo: 'patch', ruta: `/api/v1/categorias/${categoria}`, cuerpo: {}, permitidos: ADMIN },
       { metodo: 'patch', ruta: `/api/v1/categorias/${categoria}/estado`, cuerpo: { activa: true }, permitidos: ADMIN },
       { metodo: 'post', ruta: '/api/v1/productos', cuerpo: {}, permitidos: COMERCIANTES, nota: 'cualquier comerciante; la propiedad del puesto se valida con datos válidos' },
-      { metodo: 'get', ruta: '/api/v1/productos', permitidos: [...ADMIN, ...COMERCIANTES] },
-      { metodo: 'get', ruta: `/api/v1/productos/${producto}`, permitidos: [...ADMIN, 'comercianteTitular'] },
+      { metodo: 'get', ruta: '/api/v1/productos', permitidos: [...ADMIN, ...COMERCIANTES, ...ASIGNADO] },
+      { metodo: 'get', ruta: `/api/v1/productos/${producto}`, permitidos: [...ADMIN, 'comercianteTitular', ...ASIGNADO] },
       { metodo: 'patch', ruta: `/api/v1/productos/${producto}`, cuerpo: {}, permitidos: ['comercianteTitular'] },
       { metodo: 'patch', ruta: `/api/v1/productos/${producto}/estado`, cuerpo: { accion: 'X' }, permitidos: ['comercianteTitular'] },
       { metodo: 'post', ruta: `/api/v1/productos/${producto}/imagenes`, permitidos: ['comercianteTitular'] },
       { metodo: 'delete', ruta: `/api/v1/productos/${producto}/imagenes/${imagen}`, permitidos: ['comercianteTitular'] },
       { metodo: 'get', ruta: '/api/v1/catalogo/productos', permitidos: TODOS },
       { metodo: 'get', ruta: `/api/v1/catalogo/productos/${producto}`, permitidos: TODOS },
-      { metodo: 'get', ruta: '/api/v1/inventario', permitidos: [...ADMIN, ...COMERCIANTES] },
-      { metodo: 'get', ruta: `/api/v1/inventario/productos/${producto}`, permitidos: [...ADMIN, 'comercianteTitular'] },
-      { metodo: 'get', ruta: `/api/v1/inventario/productos/${producto}/movimientos`, permitidos: [...ADMIN, 'comercianteTitular'] },
-      { metodo: 'post', ruta: `/api/v1/inventario/productos/${producto}/movimientos`, cuerpo: { tipo: 'X' }, permitidos: ['comercianteTitular'], nota: 'el administrador solo lee el inventario' },
+      { metodo: 'get', ruta: '/api/v1/inventario', permitidos: [...ADMIN, ...COMERCIANTES, ...ASIGNADO] },
+      { metodo: 'get', ruta: `/api/v1/inventario/productos/${producto}`, permitidos: [...ADMIN, 'comercianteTitular', ...ASIGNADO] },
+      { metodo: 'get', ruta: `/api/v1/inventario/productos/${producto}/movimientos`, permitidos: [...ADMIN, 'comercianteTitular', ...ASIGNADO] },
+      { metodo: 'post', ruta: `/api/v1/inventario/productos/${producto}/movimientos`, cuerpo: { tipo: 'X' }, permitidos: ['comercianteTitular', ...ASIGNADO], nota: 'el administrador solo lee el inventario' },
       { metodo: 'get', ruta: '/api/v1/carrito', permitidos: CLIENTES },
       { metodo: 'post', ruta: '/api/v1/carrito/items', cuerpo: {}, permitidos: CLIENTES },
       { metodo: 'patch', ruta: `/api/v1/carrito/items/${producto}`, cuerpo: {}, permitidos: CLIENTES },
       { metodo: 'delete', ruta: `/api/v1/carrito/items/${producto}`, permitidos: CLIENTES },
       { metodo: 'delete', ruta: '/api/v1/carrito', permitidos: CLIENTES },
+      // Pedidos (recojo y pago presencial): el cliente compra; el puesto (titular o trabajador asignado) gestiona su parte.
+      { metodo: 'post', ruta: '/api/v1/pedidos', cuerpo: { claveIdempotencia: 'matriz-1' }, permitidos: CLIENTES, nota: 'sin configuración de reserva → 503 tras autorizar' },
+      { metodo: 'get', ruta: '/api/v1/pedidos', permitidos: CLIENTES },
+      { metodo: 'get', ruta: `/api/v1/pedidos/${uid(901)}`, permitidos: CLIENTES, nota: 'inexistente → 404 tras autorizar' },
+      { metodo: 'post', ruta: `/api/v1/pedidos/${uid(901)}/cancelacion`, permitidos: CLIENTES },
+      { metodo: 'get', ruta: '/api/v1/subpedidos', permitidos: [...ADMIN, ...COMERCIANTES, ...ASIGNADO], nota: 'cada uno ve solo sus puestos' },
+      { metodo: 'patch', ruta: `/api/v1/subpedidos/${uid(902)}/estado`, cuerpo: { estado: 'EN_PREPARACION' }, permitidos: [...COMERCIANTES, ...ASIGNADO], nota: 'la propiedad del puesto se comprueba con el subpedido; el administrador solo lee' },
     ];
     for (const r of rutas) {
       for (const identidad of IDENTIDADES) {
@@ -107,7 +119,7 @@ describe('AC04 · matriz de autorización rol × ruta', () => {
   });
 
   it('cubre todas las rutas declaradas en los controladores', () => {
-    expect(rutas.length).toBeGreaterThanOrEqual(38);
+    expect(rutas.length).toBeGreaterThanOrEqual(47);
     expect(resultados.length).toBe(rutas.length * IDENTIDADES.length);
   });
 

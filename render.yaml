@@ -1,0 +1,72 @@
+# Blueprint de Render para la API de PRODUCCIÓN (NestJS). PREPARADO, NO APLICADO: crearlo en Render requiere
+# autorización del responsable. Procedimiento, variables y verificación: ops/despliegue/flujo-cicd.md.
+#
+# - Despliega SOLO la rama `main`, y solo cuando pasan TODAS las comprobaciones de GitHub Actions del commit
+#   (`autoDeployTrigger: checksPass`, check agregado `ci-ok`). Un push a una rama experimental no llega a producción.
+# - Sin `preDeployCommand`: las migraciones NO se ejecutan solas. Se aplican con el flujo «Migraciones de producción»
+#   (.github/workflows/migraciones-produccion.yml, con aprobación manual) o a mano, siempre con respaldo y autorización.
+# - Los secretos se cargan en el panel de Render (sync: false); nunca en este archivo.
+# - Los pagos en línea (Mercado Pago) quedan DESACTIVADOS: aquí no se define ninguna variable MERCADOPAGO_* y la API
+#   no arranca en producción con MERCADOPAGO_ENTORNO=produccion (backend/src/shared/config/validar-produccion.ts).
+# - El almacenamiento local de fotos (ALMACEN_LOCAL_DIR) está prohibido en producción: las fotos van a Supabase Storage.
+services:
+  - type: web
+    name: mercado-api
+    runtime: node
+    rootDir: backend
+    branch: main
+    plan: starter # sin suspensión por inactividad: la expiración de pedidos corre dentro del proceso
+    # Supabase está en São Paulo (sa-east-1) y Render no tiene región allí; Virginia es la más cercana disponible.
+    # La región NO se puede cambiar después de crear el servicio.
+    region: virginia
+    autoDeployTrigger: checksPass
+    # `--include=dev`: NODE_ENV=production también rige durante el build y `npm ci` omitiría @nestjs/cli, typescript y
+    # prisma (devDependencies que necesitan `nest build` y el `postinstall: prisma generate`), con lo que el build fallaría.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/salud # 200 con la base de datos viva y en UTC; 503 si no
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      # Supabase, pooler de transacciones (puerto 6543), CON TLS verificado. Forma de la URL (solo el formato, sin valores):
+      #   postgresql://postgres.<ref>:<clave>@aws-0-sa-east-1.pooler.supabase.com:6543/postgres?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt
+      # Sin `sslmode` la conexión viaja SIN CIFRAR (verificado). El certificado público está en backend/certs/.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      - key: SUPABASE_URL # https://<ref>.supabase.co (la API exige https en producción)
+        sync: false
+      - key: SUPABASE_ANON_KEY # clave pública: registro de clientes
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY # SECRETA: invitaciones y Storage
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: productos
+      - key: FRONTEND_URL # origen https del frontend de producción en Vercel: único origen que admite CORS
+        sync: false
+      - key: PEDIDOS_RESERVA_MINUTOS # plazo para recoger el pedido (reserva de stock); sin valor ⇒ la API no arranca
+        sync: false
+      - key: PEDIDOS_EXPIRACION_SEGUNDOS # cada cuánto se expiran los pedidos no recogidos
+        value: "60"
+      # No se definen a propósito:
+      #   DIRECT_URL — solo la usa la CLI de Prisma (migraciones), que corre fuera de este servicio;
+      #   SUPABASE_JWT_SECRET — en producción las sesiones se verifican con JWKS (la API no arranca si existe);
+      #   ALMACEN_LOCAL_DIR / ALMACEN_URL_PUBLICA — solo desarrollo; MERCADOPAGO_* — pagos en línea desactivados.
+
+  # Respaldo OPCIONAL de la expiración de pedidos (descomentar solo si se desea una segunda vía; es idempotente y segura con
+  # la expiración en proceso). Cuesta un servicio adicional. Necesita las mismas variables que la API (módulo completo de Nest).
+  # - type: cron
+  #   name: mercado-pedidos-expirar
+  #   runtime: node
+  #   rootDir: backend
+  #   branch: main
+  #   region: virginia
+  #   plan: starter
+  #   schedule: "*/5 * * * *"
+  #   buildCommand: npm ci --include=dev && npm run build
+  #   startCommand: npm run pedidos:expirar
+  #   envVars: # las mismas claves que mercado-api (los secretos se cargan en el panel de Render, sync: false)
+  #     - { key: NODE_ENV, value: production }

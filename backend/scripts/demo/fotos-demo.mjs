@@ -5,6 +5,7 @@
  * - Nombre: `generarSlug(nombre del producto)` + `.webp`. Ruta guardada en `producto_imagenes.ruta`: `demo/productos/<archivo>`.
  * - Solo se asocia un archivo existente, con estructura WebP válida y de ≤ 2 MB (el mismo límite que las subidas).
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -45,4 +46,42 @@ export function evaluarFoto(carpeta, archivo) {
   if (info.size > MAX_BYTES_FOTO) return { estado: 'demasiado-grande', bytes: info.size, detalle: `${info.size} bytes (máximo ${MAX_BYTES_FOTO})` };
   const motivo = motivoNoWebp(readFileSync(join(carpeta, archivo)));
   return motivo ? { estado: 'no-webp', bytes: info.size, detalle: motivo } : { estado: 'valida', bytes: info.size };
+}
+
+// ───── Procedencia y licencia (spec 007, CA-UI-13; decisión D1 del 2026-11-29) ─────
+
+/** Licencias admitidas: CC0, dominio público, CC BY (sin «SA») y fotografías propias o expresamente autorizadas. */
+export const LICENCIA_ADMITIDA = /^(CC0( 1\.0)?|Dominio público|Public domain|CC BY [0-9.]+|Propia|Autorizada)$/;
+export const ARCHIVO_PROCEDENCIA = 'procedencia.json';
+
+/** Lee `procedencia.json` de la carpeta (lista de entradas). Si falta o no es válido, devuelve []: ninguna foto se asocia. */
+export function leerProcedencia(carpeta) {
+  try {
+    const datos = JSON.parse(readFileSync(join(carpeta, ARCHIVO_PROCEDENCIA), 'utf8'));
+    return Array.isArray(datos) ? datos : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Motivo por el que una foto NO tiene procedencia verificable, o null. Exige: entrada con `archivo`, `licencia` admitida,
+ * `autor`, `paginaOrigen` https (o, si es «Propia»/«Autorizada», `autorizacion`), `ilustrativa: true` para fotos de stock
+ * y `sha256` igual al del archivo (la foto no cambió desde que se registró).
+ * @param {Array<Record<string, unknown>>} procedencia
+ * @param {string} archivo
+ * @param {Buffer} contenido
+ */
+export function motivoSinProcedencia(procedencia, archivo, contenido) {
+  const e = procedencia.find((x) => x && x.archivo === archivo);
+  if (!e) return 'sin entrada en procedencia.json';
+  if (typeof e.licencia !== 'string' || !LICENCIA_ADMITIDA.test(e.licencia)) return `licencia no admitida («${e.licencia}»)`;
+  if (typeof e.autor !== 'string' || e.autor.trim() === '') return 'falta el autor';
+  const propia = e.licencia === 'Propia' || e.licencia === 'Autorizada';
+  if (propia ? typeof e.autorizacion !== 'string' || e.autorizacion.trim() === '' : typeof e.paginaOrigen !== 'string' || !e.paginaOrigen.startsWith('https://')) {
+    return propia ? 'falta la autorización' : 'falta la página de origen (https)';
+  }
+  if (!propia && e.ilustrativa !== true) return 'una foto de stock debe marcarse como ilustrativa';
+  if (typeof e.sha256 !== 'string' || e.sha256 !== createHash('sha256').update(contenido).digest('hex')) return 'la huella SHA-256 no coincide con el archivo';
+  return null;
 }

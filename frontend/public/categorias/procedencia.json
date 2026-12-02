@@ -1,0 +1,9 @@
+[
+  {
+    "archivos": ["todas.webp", "abarrotes.webp", "carnes.webp", "frutas.webp", "lacteos.webp", "granos.webp", "pescados.webp", "tuberculos.webp", "verduras.webp"],
+    "origen": "Imágenes de portada de categoría aportadas por el responsable del proyecto para el diseño de la tienda.",
+    "licencia": "Por confirmar: el responsable debe verificar que tiene derecho a publicarlas (autor y licencia no registrados).",
+    "uso": "Solo ilustran cada categoría. No son fotografías de los productos ni de los puestos.",
+    "cambios": "Recortadas en cuadrado, reducidas a 384 px y convertidas a WebP sin metadatos."
+  }
+]

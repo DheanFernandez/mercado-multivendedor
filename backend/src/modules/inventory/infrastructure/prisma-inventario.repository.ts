@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
+import { cantidadDesdeColumna, deMilis, aMilis, milisDesdeColumna, textoCanonico } from '../../../shared/domain/cantidad.js';
 import { PrismaService } from '../../../shared/infrastructure/prisma/prisma.service.js';
+import { atomico, db } from '../../../shared/infrastructure/prisma/unidad-de-trabajo.js';
 import {
   ClaveOperacionReutilizadaError,
   ReservaNoEncontradaError,
@@ -20,38 +22,32 @@ import type {
 } from '../application/ports/ports.js';
 
 type Tx = Prisma.TransactionClient;
+/** Columnas NUMERIC(12,3) devueltas como `float8` (`x::float8`): con ≤ 12 dígitos y 3 decimales el valor es exacto. */
 type FilaStock = { stock_fisico: number; stock_reservado: number };
+/** Cantidad como texto decimal exacto para los parámetros SQL (nunca un `double` con ruido binario). */
+const dec = textoCanonico;
+const siguiente = (a: number, b: number) => deMilis(aMilis(a) + aMilis(b));
 
 const EPOCH = new Date(0);
-/** Esperar una conexión del pool ante ráfagas de solicitudes no debe fallar; la transacción en sí es de milisegundos. */
-const OPCIONES_TX = { maxWait: 20_000, timeout: 15_000 } as const;
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Interbloqueo o fallo de serialización: PostgreSQL ya revirtió la transacción y es seguro reintentarla (ADR-003 §5.6). */
-const esReintentable = (e: unknown) => /deadlock|could not serialize|40P01|40001|P2034/i.test(`${(e as { code?: string })?.code ?? ''} ${(e as Error)?.message ?? ''} ${JSON.stringify((e as { meta?: unknown })?.meta ?? '')}`);
 
 const vista = (productoId: string, puestoId: string, f: { stockFisico: number; stockReservado: number }): ExistenciasProducto => ({
-  productoId, puestoId, stockFisico: f.stockFisico, stockReservado: f.stockReservado, stockDisponible: f.stockFisico - f.stockReservado,
+  productoId, puestoId, stockFisico: f.stockFisico, stockReservado: f.stockReservado, stockDisponible: deMilis(aMilis(f.stockFisico) - aMilis(f.stockReservado)),
 });
+const deFila = (f: { productoId: string; puestoId: string; stockFisico: { toString(): string }; stockReservado: { toString(): string } }) =>
+  vista(f.productoId, f.puestoId, { stockFisico: cantidadDesdeColumna(f.stockFisico), stockReservado: cantidadDesdeColumna(f.stockReservado) });
 
 /**
  * Inventario sobre PostgreSQL. Cada operación es UNA transacción corta. La comprobación y la actualización de
  * disponibilidad se hacen en la MISMA sentencia (UPDATE condicional), de modo que dos solicitudes simultáneas
  * nunca ven la misma disponibilidad (ADR-003 §6.3). Los CHECK de la tabla son la última barrera.
+ *
+ * Las escrituras usan `atomico()`: fuera de una unidad de trabajo abren su transacción corta con el reintento de siempre;
+ * dentro de una unidad (p. ej. «crear pedido») se UNEN a la transacción de la unidad. Las lecturas siguen usando el cliente
+ * base y, por tanto, el resguardo las rechaza si se llaman dentro de una unidad.
  */
 @Injectable()
 export class PrismaInventarioRepository implements InventarioRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
-
-  private async conReintento<T>(op: () => Promise<T>): Promise<T> {
-    for (let intento = 0; ; intento++) {
-      try {
-        return await op();
-      } catch (e) {
-        if (intento >= 4 || !esReintentable(e)) throw e;
-        await esperar(10 * (intento + 1));
-      }
-    }
-  }
 
   private movimiento(
     tx: Tx,
@@ -59,15 +55,20 @@ export class PrismaInventarioRepository implements InventarioRepository {
   ) {
     return tx.$executeRaw`INSERT INTO movimientos_inventario
       (id, inventario_id, tipo, variacion_fisica, variacion_reservada, stock_fisico_despues, stock_reservado_despues, motivo, actor_id, referencia)
-      VALUES (gen_random_uuid(), ${m.inventarioId}::uuid, ${m.tipo}::"TipoMovimientoInventario", ${m.vf}::int, ${m.vr}::int,
-              ${m.despues.stock_fisico}::int, ${m.despues.stock_reservado}::int, ${m.motivo ?? null}::text, ${m.actorId ?? null}::uuid, ${m.referencia ?? null}::text)`;
+      VALUES (gen_random_uuid(), ${m.inventarioId}::uuid, ${m.tipo}::"TipoMovimientoInventario", ${dec(m.vf)}::numeric(12,3), ${dec(m.vr)}::numeric(12,3),
+              ${dec(m.despues.stock_fisico)}::numeric(12,3), ${dec(m.despues.stock_reservado)}::numeric(12,3), ${m.motivo ?? null}::text, ${m.actorId ?? null}::uuid, ${m.referencia ?? null}::text)`;
   }
 
   // ───────────── lecturas ─────────────
 
   async obtener(productoId: string) {
     const f = await this.prisma.inventario.findUnique({ where: { productoId } });
-    return f ? vista(f.productoId, f.puestoId, f) : null;
+    return f ? deFila(f) : null;
+  }
+
+  async disponiblesEnTransaccion(productoIds: readonly string[]) {
+    const filas = await db(this.prisma).inventario.findMany({ where: { productoId: { in: [...productoIds] } }, select: { productoId: true, stockFisico: true, stockReservado: true } });
+    return new Map(filas.map((f) => [f.productoId, deMilis(milisDesdeColumna(f.stockFisico) - milisDesdeColumna(f.stockReservado))] as const));
   }
 
   async listar(q: { puestoIds?: string[]; puestoId?: string; limite: number; desplazamiento: number }) {
@@ -77,7 +78,7 @@ export class PrismaInventarioRepository implements InventarioRepository {
       this.prisma.inventario.findMany({ where, orderBy: [{ actualizadoEn: 'desc' }, { id: 'asc' }], skip: q.desplazamiento, take: q.limite }),
       this.prisma.inventario.count({ where }),
     ]);
-    return { items: filas.map((f) => vista(f.productoId, f.puestoId, f)), total };
+    return { items: filas.map(deFila), total };
   }
 
   async listarMovimientos(productoId: string, q: { limite: number; desplazamiento: number }) {
@@ -87,8 +88,8 @@ export class PrismaInventarioRepository implements InventarioRepository {
       this.prisma.movimientoInventario.count({ where }),
     ]);
     const items: MovimientoInventario[] = filas.map((m) => ({
-      id: m.id, tipo: m.tipo, variacionFisica: m.variacionFisica, variacionReservada: m.variacionReservada,
-      stockFisicoDespues: m.stockFisicoDespues, stockReservadoDespues: m.stockReservadoDespues,
+      id: m.id, tipo: m.tipo, variacionFisica: cantidadDesdeColumna(m.variacionFisica), variacionReservada: cantidadDesdeColumna(m.variacionReservada),
+      stockFisicoDespues: cantidadDesdeColumna(m.stockFisicoDespues), stockReservadoDespues: cantidadDesdeColumna(m.stockReservadoDespues),
       motivo: m.motivo, actorId: m.actorId, referencia: m.referencia, creadoEn: m.creadoEn,
     }));
     return { items, total };
@@ -104,29 +105,26 @@ export class PrismaInventarioRepository implements InventarioRepository {
   // ───────────── escrituras atómicas ─────────────
 
   variarStock(c: { productoId: string; puestoId: string; tipo: 'INGRESO' | 'DEVOLUCION' | 'AJUSTE'; delta: number; motivo: string | null; actorId: string }) {
-    return this.conReintento(() =>
-      this.prisma.$transaction(async (tx) => {
+    return atomico(this.prisma, async (tx) => {
         await tx.$executeRaw`INSERT INTO inventarios (id, producto_id, puesto_id, stock_fisico, stock_reservado)
           VALUES (gen_random_uuid(), ${c.productoId}::uuid, ${c.puestoId}::uuid, 0, 0) ON CONFLICT DO NOTHING`; // sin objetivo: cubre ambos indices unicos (producto) y (producto, puesto) ante creaciones simultaneas
         // El delta se suma en la propia sentencia: dos actualizaciones simultáneas nunca se pisan.
         const filas = await tx.$queryRaw<(FilaStock & { id: string })[]>`
-          UPDATE inventarios SET stock_fisico = stock_fisico + ${c.delta}::int, actualizado_en = now()
-          WHERE producto_id = ${c.productoId}::uuid AND stock_fisico + ${c.delta}::int >= stock_reservado
-          RETURNING id, stock_fisico, stock_reservado`;
+          UPDATE inventarios SET stock_fisico = stock_fisico + ${dec(c.delta)}::numeric(12,3), actualizado_en = now()
+          WHERE producto_id = ${c.productoId}::uuid AND stock_fisico + ${dec(c.delta)}::numeric(12,3) >= stock_reservado
+          RETURNING id, stock_fisico::float8 AS stock_fisico, stock_reservado::float8 AS stock_reservado`;
         if (filas.length === 0) throw new StockFisicoInsuficienteError();
         const f = filas[0]!;
         await this.movimiento(tx, { inventarioId: f.id, tipo: c.tipo, vf: c.delta, vr: 0, despues: f, motivo: c.motivo, actorId: c.actorId });
         return vista(c.productoId, c.puestoId, { stockFisico: f.stock_fisico, stockReservado: f.stock_reservado });
-      }, OPCIONES_TX),
-    );
+    });
   }
 
   reservar(c: { claveOperacion: string; items: ItemReserva[]; expiraEn: Date }): Promise<ResultadoReservar> {
-    return this.conReintento(() =>
-      this.prisma.$transaction(async (tx) => {
+    return atomico(this.prisma, async (tx) => {
         const existentes = async () =>
           tx.$queryRaw<{ producto_id: string; cantidad: number; estado: EstadoReserva }[]>`
-            SELECT i.producto_id, r.cantidad, r.estado::text AS estado
+            SELECT i.producto_id, r.cantidad::float8 AS cantidad, r.estado::text AS estado
             FROM reservas_inventario r JOIN inventarios i ON i.id = r.inventario_id
             WHERE r.clave_operacion = ${c.claveOperacion}`;
         const mismaSolicitud = (prev: { producto_id: string; cantidad: number }[]) =>
@@ -153,34 +151,32 @@ export class PrismaInventarioRepository implements InventarioRepository {
           const invId = invDe.get(item.productoId)!;
           const ins = await tx.$queryRaw<{ id: string }[]>`
             INSERT INTO reservas_inventario (id, clave_operacion, inventario_id, cantidad, estado, expira_en)
-            VALUES (gen_random_uuid(), ${c.claveOperacion}, ${invId}::uuid, ${item.cantidad}::int, 'RESERVADA', ${c.expiraEn.toISOString()}::timestamptz)
+            VALUES (gen_random_uuid(), ${c.claveOperacion}, ${invId}::uuid, ${dec(item.cantidad)}::numeric(12,3), 'RESERVADA', ${c.expiraEn.toISOString()}::timestamptz)
             ON CONFLICT (clave_operacion, inventario_id) DO NOTHING RETURNING id`;
           if (ins.length === 0) continue; // otra transacción con la misma clave ya la confirmó (reintento simultáneo)
           nuevas++;
           // Comprobación y actualización en una sola sentencia: sin filas ⇒ no hay stock disponible ⇒ se revierte todo.
           const upd = await tx.$queryRaw<FilaStock[]>`
-            UPDATE inventarios SET stock_reservado = stock_reservado + ${item.cantidad}::int, actualizado_en = now()
-            WHERE id = ${invId}::uuid AND stock_fisico - stock_reservado >= ${item.cantidad}::int
-            RETURNING stock_fisico, stock_reservado`;
+            UPDATE inventarios SET stock_reservado = stock_reservado + ${dec(item.cantidad)}::numeric(12,3), actualizado_en = now()
+            WHERE id = ${invId}::uuid AND stock_fisico - stock_reservado >= ${dec(item.cantidad)}::numeric(12,3)
+            RETURNING stock_fisico::float8 AS stock_fisico, stock_reservado::float8 AS stock_reservado`;
           if (upd.length === 0) throw new StockInsuficienteError(item.productoId);
           await this.movimiento(tx, { inventarioId: invId, tipo: 'RESERVA', vf: 0, vr: item.cantidad, despues: upd[0]!, referencia: c.claveOperacion });
         }
         if (nuevas === 0) return resultadoPrevio(await existentes());
         if (nuevas !== c.items.length) throw new ClaveOperacionReutilizadaError();
         return { reservas: c.items.map((i) => ({ ...i, estado: 'RESERVADA' as const })), repetida: false };
-      }, OPCIONES_TX),
-    );
+    });
   }
 
   liberar(c: { claveOperacion: string; soloVencidasAl?: Date; motivo: string }) {
-    return this.conReintento(() =>
-      this.prisma.$transaction(async (tx) => {
+    return atomico(this.prisma, async (tx) => {
         // Cambiar el estado es lo que hace idempotente la operación: solo quien lo cambia toca el stock.
         const cambiadas = await tx.$queryRaw<{ inventario_id: string; cantidad: number }[]>`
           UPDATE reservas_inventario SET estado = 'LIBERADA', actualizado_en = now()
           WHERE clave_operacion = ${c.claveOperacion} AND estado = 'RESERVADA'
             AND (${c.soloVencidasAl !== undefined}::boolean = false OR expira_en <= ${(c.soloVencidasAl ?? EPOCH).toISOString()}::timestamptz)
-          RETURNING inventario_id, cantidad`;
+          RETURNING inventario_id, cantidad::float8 AS cantidad`;
         if (cambiadas.length === 0) {
           if (c.soloVencidasAl) return { liberadas: 0 };
           const estados = await tx.$queryRaw<{ estado: EstadoReserva }[]>`SELECT estado::text AS estado FROM reservas_inventario WHERE clave_operacion = ${c.claveOperacion}`;
@@ -191,23 +187,21 @@ export class PrismaInventarioRepository implements InventarioRepository {
         let liberadas = 0;
         for (const r of [...cambiadas].sort((a, b) => (a.inventario_id < b.inventario_id ? -1 : 1))) {
           const upd = await tx.$queryRaw<FilaStock[]>`
-            UPDATE inventarios SET stock_reservado = stock_reservado - ${r.cantidad}::int, actualizado_en = now()
-            WHERE id = ${r.inventario_id}::uuid AND stock_reservado >= ${r.cantidad}::int RETURNING stock_fisico, stock_reservado`;
+            UPDATE inventarios SET stock_reservado = stock_reservado - ${dec(r.cantidad)}::numeric(12,3), actualizado_en = now()
+            WHERE id = ${r.inventario_id}::uuid AND stock_reservado >= ${dec(r.cantidad)}::numeric(12,3) RETURNING stock_fisico::float8 AS stock_fisico, stock_reservado::float8 AS stock_reservado`;
           if (upd.length === 0) throw new Error('Invariante de inventario violada al liberar una reserva.');
           await this.movimiento(tx, { inventarioId: r.inventario_id, tipo: 'LIBERACION', vf: 0, vr: -r.cantidad, despues: upd[0]!, motivo: c.motivo, referencia: c.claveOperacion });
-          liberadas += r.cantidad;
+          liberadas = siguiente(liberadas, r.cantidad);
         }
         return { liberadas };
-      }, OPCIONES_TX),
-    );
+    });
   }
 
   confirmarVenta(c: { claveOperacion: string }) {
-    return this.conReintento(() =>
-      this.prisma.$transaction(async (tx) => {
+    return atomico(this.prisma, async (tx) => {
         const cambiadas = await tx.$queryRaw<{ inventario_id: string; cantidad: number }[]>`
           UPDATE reservas_inventario SET estado = 'CONFIRMADA', actualizado_en = now()
-          WHERE clave_operacion = ${c.claveOperacion} AND estado = 'RESERVADA' RETURNING inventario_id, cantidad`;
+          WHERE clave_operacion = ${c.claveOperacion} AND estado = 'RESERVADA' RETURNING inventario_id, cantidad::float8 AS cantidad`;
         if (cambiadas.length === 0) {
           const estados = await tx.$queryRaw<{ estado: EstadoReserva }[]>`SELECT estado::text AS estado FROM reservas_inventario WHERE clave_operacion = ${c.claveOperacion}`;
           if (estados.length === 0) throw new ReservaNoEncontradaError();
@@ -217,14 +211,13 @@ export class PrismaInventarioRepository implements InventarioRepository {
         let confirmadas = 0;
         for (const r of [...cambiadas].sort((a, b) => (a.inventario_id < b.inventario_id ? -1 : 1))) {
           const upd = await tx.$queryRaw<FilaStock[]>`
-            UPDATE inventarios SET stock_fisico = stock_fisico - ${r.cantidad}::int, stock_reservado = stock_reservado - ${r.cantidad}::int, actualizado_en = now()
-            WHERE id = ${r.inventario_id}::uuid AND stock_reservado >= ${r.cantidad}::int RETURNING stock_fisico, stock_reservado`;
+            UPDATE inventarios SET stock_fisico = stock_fisico - ${dec(r.cantidad)}::numeric(12,3), stock_reservado = stock_reservado - ${dec(r.cantidad)}::numeric(12,3), actualizado_en = now()
+            WHERE id = ${r.inventario_id}::uuid AND stock_reservado >= ${dec(r.cantidad)}::numeric(12,3) RETURNING stock_fisico::float8 AS stock_fisico, stock_reservado::float8 AS stock_reservado`;
           if (upd.length === 0) throw new Error('Invariante de inventario violada al confirmar una venta.');
           await this.movimiento(tx, { inventarioId: r.inventario_id, tipo: 'VENTA', vf: -r.cantidad, vr: -r.cantidad, despues: upd[0]!, referencia: c.claveOperacion });
-          confirmadas += r.cantidad;
+          confirmadas = siguiente(confirmadas, r.cantidad);
         }
         return { confirmadas };
-      }, OPCIONES_TX),
-    );
+    });
   }
 }

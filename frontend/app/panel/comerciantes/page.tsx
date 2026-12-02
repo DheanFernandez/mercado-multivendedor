@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Comerciantes" }];
 import { Aviso, Cargando, Contenedor, Entrada, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
-import { actualizarComerciante, cambiarEstadoComerciante, invitarUsuario, listarComerciantes, listarUsuarios, registrarComerciante } from "@/lib/api";
+import { actualizarComerciante, cambiarEstadoComerciante, cambiarRolUsuario, invitarUsuario, listarComerciantes, listarUsuarios, registrarComerciante, registrarPuesto } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
+import type { Perfil } from "@/lib/tipos";
 
 const LIMITE = 10;
 
 export default function PanelComerciantes() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes" ruta={RUTA}>
       {() => <Gestion />}
     </Acceso>
   );
@@ -38,7 +43,8 @@ function Gestion() {
   const error = usuarios.error ?? todos.error ?? tabla.error;
   const porId = new Map((usuarios.datos ?? []).map((u) => [u.id, u]));
   const conPerfil = new Set((todos.datos ?? []).map((c) => c.usuarioId));
-  const sinPerfil = (usuarios.datos ?? []).filter((u) => u.rol === "COMERCIANTE" && !conPerfil.has(u.id));
+  // Cuentas activas que pueden convertirse en comerciante: clientes, o comerciantes a los que les falta el perfil.
+  const candidatos = (usuarios.datos ?? []).filter((u) => u.estado === "ACTIVO" && (u.rol === "CLIENTE" || u.rol === "COMERCIANTE") && !conPerfil.has(u.id));
 
   async function operar(accion: () => Promise<unknown>, ok: string) {
     setOcupado(true);
@@ -92,55 +98,31 @@ function Gestion() {
     }
   }
 
-  async function registrarPerfil(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const formulario = e.currentTarget;
-    const d = new FormData(formulario);
-    const ok = await operar(
-      () => registrarComerciante({ usuarioId: String(d.get("usuarioId")), nombreComercial: String(d.get("nombreComercial")).trim() }),
-      "Perfil de comerciante registrado. Ahora puede asignarle un puesto en «Puestos».",
-    );
-    if (ok) formulario.reset();
-  }
-
   async function guardarNombre(e: FormEvent<HTMLFormElement>, id: string) {
     e.preventDefault();
     const nombre = String(new FormData(e.currentTarget).get("nombreComercial")).trim();
     await operar(() => actualizarComerciante(id, { nombreComercial: nombre }), "Nombre comercial actualizado.");
   }
 
-  const tarjeta = "rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900";
+  const tarjeta = "rounded-xl border border-crema-200 bg-white p-5";
 
   return (
-    <Contenedor titulo="Comerciantes" acciones={<><Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link><Link href="/panel" className={claseBoton("secundario")}>← Administración</Link></>}>
+    <Contenedor titulo="Comerciantes" ruta={rutaPanel("ADMINISTRADOR", RUTA)} acciones={<Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link>}>
       {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
       {mensaje && <div className="mb-4"><Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso></div>}
 
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
-        <section className={tarjeta} aria-labelledby="t-perfil">
-          <h2 id="t-perfil" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Usuarios comerciantes sin perfil</h2>
-          <p className="mb-4 text-sm text-zinc-500">
-            Registre el perfil comercial de un usuario con rol Comerciante. Para convertir una cuenta existente en comerciante, cambie su rol en <Link href="/panel/usuarios" className="underline">Usuarios</Link>.
+        <section className={tarjeta} aria-labelledby="t-alta">
+          <h2 id="t-alta" className="mb-1 text-lg font-medium text-tinta">Dar de alta a un comerciante con cuenta</h2>
+          <p className="mb-4 text-sm text-tinta-suave">
+            La persona crea antes su cuenta en «Crear cuenta». Aquí recibe el rol Comerciante (sin permisos de administración), su perfil comercial y su primer puesto.
           </p>
-          {sinPerfil.length === 0 ? (
-            <p className="text-sm text-zinc-500">No hay usuarios con rol Comerciante pendientes de perfil.</p>
-          ) : (
-            <form onSubmit={registrarPerfil} noValidate className="grid gap-3">
-              <fieldset disabled={ocupado} className="contents">
-                <Seleccion etiqueta="Usuario" name="usuarioId" required defaultValue="">
-                  <option value="" disabled>Seleccione un usuario</option>
-                  {sinPerfil.map((u) => <option key={u.id} value={u.id}>{u.nombres} {u.apellidos} · {u.email}</option>)}
-                </Seleccion>
-                <Entrada etiqueta="Nombre comercial" name="nombreComercial" required maxLength={150} />
-                <div><button type="submit" className={claseBoton("primario")}>Registrar perfil</button></div>
-              </fieldset>
-            </form>
-          )}
+          <AltaGuiada candidatos={candidatos} alTerminar={(m) => { setMensaje(m); recargar(); }} />
         </section>
 
         <section className={tarjeta} aria-labelledby="t-invitar">
-          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Invitar nuevo comerciante</h2>
-          <p className="mb-4 text-sm text-zinc-500">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
+          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-tinta">Invitar nuevo comerciante</h2>
+          <p className="mb-4 text-sm text-tinta-suave">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
           <form onSubmit={invitar} noValidate className="grid gap-3 sm:grid-cols-2">
             <fieldset disabled={ocupado} className="contents">
               <Entrada etiqueta="Nombres" name="nombres" required maxLength={100} />
@@ -154,31 +136,31 @@ function Gestion() {
         </section>
       </div>
 
-      <h2 className="mb-3 text-lg font-medium text-zinc-900 dark:text-zinc-50">Comerciantes registrados</h2>
+      <h2 className="mb-3 text-lg font-medium text-tinta">Comerciantes registrados</h2>
       {tabla.cargando && <Cargando />}
       {tabla.datos && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="overflow-x-auto rounded-xl border border-crema-200 bg-white">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-zinc-800">
+              <thead className="border-b border-crema-200 text-xs uppercase text-tinta-suave">
                 <tr><th className="px-4 py-3">Nombre comercial</th><th className="px-4 py-3">Titular</th><th className="px-4 py-3">Correo</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Acciones</th></tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <tbody className="divide-y divide-crema-200">
                 {tabla.datos.map((c) => {
                   const u = porId.get(c.usuarioId);
                   return (
                     <tr key={c.id}>
-                      <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">
+                      <td className="px-4 py-3 font-medium text-tinta">
                         {editando === c.id ? (
                           <form onSubmit={(e) => guardarNombre(e, c.id)} className="flex gap-2">
-                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-crema-300 px-2 py-1 text-sm" />
                             <button type="submit" className={claseBoton("primario")} disabled={ocupado}>Guardar</button>
                             <button type="button" className={claseBoton("secundario")} onClick={() => setEditando(null)}>Cancelar</button>
                           </form>
                         ) : c.nombreComercial}
                       </td>
                       <td className="px-4 py-3">{u ? `${u.nombres} ${u.apellidos}` : "—"}</td>
-                      <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">{u?.email ?? "—"}</td>
+                      <td className="px-4 py-3 text-tinta-media">{u?.email ?? "—"}</td>
                       <td className="px-4 py-3">{c.estado === "ACTIVO" ? "Activo" : "Suspendido"}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
@@ -191,7 +173,7 @@ function Gestion() {
                     </tr>
                   );
                 })}
-                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-500">Aún no hay comerciantes registrados.</td></tr>}
+                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-tinta-suave">Aún no hay comerciantes registrados.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -199,5 +181,98 @@ function Gestion() {
         </>
       )}
     </Contenedor>
+  );
+}
+
+type AvisoAlta = { tipo: "ok" | "error"; texto: string };
+
+/**
+ * Alta en un paso: rol COMERCIANTE (si hace falta) → perfil comercial → primer puesto. Cada paso lo autoriza el servidor
+ * (solo un administrador). Si un paso falla, informa de lo que sí quedó hecho para completarlo sin duplicar nada.
+ */
+function AltaGuiada({ candidatos, alTerminar }: { candidatos: Perfil[]; alTerminar: (m: AvisoAlta) => void }) {
+  const [busqueda, setBusqueda] = useState("");
+  const [usuarioId, setUsuarioId] = useState("");
+  const [datos, setDatos] = useState({ nombreComercial: "", codigo: "", nombrePuesto: "" });
+  const [confirmando, setConfirmando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const q = busqueda.trim().toLowerCase();
+  const filtrados = q ? candidatos.filter((u) => `${u.nombres} ${u.apellidos} ${u.email}`.toLowerCase().includes(q)) : candidatos;
+  const elegido = candidatos.find((u) => u.id === usuarioId);
+  const codigo = datos.codigo.trim().toUpperCase();
+
+  function revisar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    if (!elegido) return setError("Elija la cuenta de la persona.");
+    if (!datos.nombreComercial.trim()) return setError("El nombre comercial es obligatorio.");
+    if (!/^[A-Z0-9-]{1,20}$/.test(codigo)) return setError("El código del puesto admite letras, números y guiones (máximo 20).");
+    if (!datos.nombrePuesto.trim()) return setError("El nombre del puesto es obligatorio.");
+    setConfirmando(true);
+  }
+
+  async function darDeAlta() {
+    if (!elegido) return;
+    setOcupado(true);
+    setError(null);
+    const hecho: string[] = [];
+    const nombre = datos.nombreComercial.trim();
+    try {
+      if (elegido.rol !== "COMERCIANTE") {
+        await cambiarRolUsuario(elegido.id, "COMERCIANTE");
+        hecho.push("rol Comerciante asignado");
+      }
+      const comerciante = await registrarComerciante({ usuarioId: elegido.id, nombreComercial: nombre });
+      hecho.push("perfil comercial registrado");
+      await registrarPuesto({ comercianteId: comerciante.id, codigo, nombre: datos.nombrePuesto.trim() });
+      setDatos({ nombreComercial: "", codigo: "", nombrePuesto: "" });
+      setUsuarioId("");
+      setBusqueda("");
+      setConfirmando(false);
+      alTerminar({ tipo: "ok", texto: `Alta completa: ${nombre} ya puede entrar como comerciante y gestionar el puesto ${codigo}.` });
+    } catch (err) {
+      const parcial = hecho.length ? ` Quedó hecho: ${hecho.join(" y ")}. Complete el resto desde «Puestos».` : "";
+      setError(`${mensajeError(err)}${parcial}`);
+      setConfirmando(false);
+      if (hecho.length) alTerminar({ tipo: "error", texto: `Alta incompleta: ${hecho.join(" y ")}.` });
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (candidatos.length === 0) {
+    return <p className="text-sm text-tinta-suave">No hay cuentas activas pendientes. La persona debe crear antes su cuenta.</p>;
+  }
+
+  return (
+    <form onSubmit={revisar} noValidate className="grid gap-3">
+      <fieldset disabled={ocupado || confirmando} className="contents">
+        <Entrada etiqueta="Buscar por nombre o correo" name="busqueda" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} autoComplete="off" />
+        <Seleccion etiqueta="Cuenta" name="usuarioId" required value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)}>
+          <option value="" disabled>{filtrados.length ? `Elija una cuenta (${filtrados.length})` : "Ninguna coincide"}</option>
+          {filtrados.map((u) => <option key={u.id} value={u.id}>{u.nombres} {u.apellidos} · {u.email}{u.rol === "COMERCIANTE" ? " (comerciante sin perfil)" : ""}</option>)}
+        </Seleccion>
+        <Entrada etiqueta="Nombre comercial" name="nombreComercial" required maxLength={150} value={datos.nombreComercial} onChange={(e) => setDatos({ ...datos, nombreComercial: e.target.value })} />
+        <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+          <Entrada etiqueta="Código del puesto" name="codigo" required maxLength={20} value={datos.codigo} onChange={(e) => setDatos({ ...datos, codigo: e.target.value })} placeholder="B-12" />
+          <Entrada etiqueta="Nombre del puesto" name="nombrePuesto" required maxLength={150} value={datos.nombrePuesto} onChange={(e) => setDatos({ ...datos, nombrePuesto: e.target.value })} />
+        </div>
+        {!confirmando && <div><button type="submit" className={claseBoton("primario")}>Revisar alta</button></div>}
+      </fieldset>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {confirmando && elegido && (
+        <div role="group" aria-label="Confirmar alta" className="space-y-3 rounded-xl bg-marca-50 p-4 text-sm text-tinta">
+          <p>
+            <strong>{elegido.nombres} {elegido.apellidos}</strong> ({elegido.email}) podrá publicar productos, cambiar precios, registrar inventario y atender pedidos
+            {" "}<strong>solo</strong> del puesto <strong>{codigo}</strong> de «{datos.nombreComercial.trim()}». No tendrá permisos de administración.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={claseBoton("primario")} disabled={ocupado} onClick={() => void darDeAlta()}>{ocupado ? "Dando de alta…" : "Dar de alta"}</button>
+            <button type="button" className={claseBoton("secundario")} disabled={ocupado} onClick={() => setConfirmando(false)}>Corregir</button>
+          </div>
+        </div>
+      )}
+    </form>
   );
 }

@@ -112,7 +112,7 @@ export function CatalogoVista() {
         <ul className={`${claseCuadricula} transition-opacity ${productos.cargando ? "opacity-50" : ""}`}>
           {pagina.datos.map((p) => (
             <li key={p.id} className="min-w-0">
-              <TarjetaProducto producto={p} accion={<BotonAgregar producto={p} sesion={carrito.sesion} enviando={carrito.enviando} alAgregar={carrito.agregar} />} />
+              <TarjetaProducto producto={p} accion={<BotonAgregar producto={p} sesion={carrito.sesion} enviando={carrito.enviando} agregado={carrito.agregado} alAgregar={carrito.agregar} />} />
             </li>
           ))}
         </ul>
@@ -122,15 +122,14 @@ export function CatalogoVista() {
   }
 
   return (
-    <main className="flex-1 bg-crema-100 font-sans text-tinta">
+    <main className="flex-1 bg-white font-sans text-tinta">
       {/* Cabecera con fondo suave y buscador, siempre arriba (CA-UI-09) */}
-      <div className="relative isolate overflow-hidden bg-[linear-gradient(180deg,var(--color-crema-50)_0%,#f1f4e7_45%,var(--color-crema-100)_100%)]">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-28 -z-10 h-72 w-72 rounded-full bg-marca-100/80 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 -z-10 h-64 w-64 rounded-full bg-promo-rosa/80 blur-3xl" />
+      <div className="relative isolate overflow-hidden rounded-b-[2.25rem] bg-[linear-gradient(180deg,var(--color-marca-200)_0%,var(--color-marca-100)_100%)]">
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-28 -z-10 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
         <div className="mx-auto w-full max-w-7xl px-4 pb-3 pt-4 sm:px-6 sm:pb-8 sm:pt-9">
           <div className="flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-4xl">Catálogo de productos</h1>
+              <h1 className="text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] sm:text-[2.4rem]">Catálogo de productos</h1>
               <p className="mt-1.5 hidden text-[0.95rem] text-tinta-suave sm:block">Productos frescos de los puestos del mercado, en un solo lugar.</p>
             </div>
             <form key={filtros.q ?? ""} role="search" onSubmit={buscar} className="relative w-full lg:max-w-xl">
@@ -168,7 +167,7 @@ export function CatalogoVista() {
         >
           <aside id={ID_PANEL_LATERAL} aria-labelledby={idTituloLateral} inert={!lateralVisible} className="hidden overflow-clip lg:block">
             <div
-              className={`sticky top-24 max-h-[calc(100dvh-7rem)] w-[15rem] overflow-y-auto rounded-[1.75rem] bg-white p-3 pb-4 shadow-tarjeta ring-1 ring-crema-300/70 transition-[opacity,translate,visibility] duration-300 ease-out [scrollbar-width:thin] motion-reduce:transition-none ${
+              className={`sticky top-24 max-h-[calc(100dvh-7rem)] w-[15rem] overflow-y-auto rounded-[1.75rem] bg-crema-100 p-3 pb-4 transition-[opacity,translate,visibility] duration-300 ease-out [scrollbar-width:thin] motion-reduce:transition-none ${
                 lateralVisible ? "" : "invisible -translate-x-4 opacity-0"
               }`}
             >
@@ -182,7 +181,7 @@ export function CatalogoVista() {
           <section ref={resultados} aria-labelledby={idResultados} aria-busy={productos.cargando} className="min-w-0 scroll-mt-24">
             <div className="mb-4 flex items-center justify-between gap-3 sm:mb-5 sm:items-end">
               <div className="min-w-0 flex-1">
-                <h2 id={idResultados} className="line-clamp-2 text-base font-extrabold leading-tight tracking-tight sm:line-clamp-1 sm:text-2xl">
+                <h2 id={idResultados} className="line-clamp-2 text-base font-extrabold leading-tight tracking-[-0.015em] sm:line-clamp-1 sm:text-[1.6rem]">
                   {titulo}
                 </h2>
                 <p className="mt-0.5 text-sm text-tinta-suave" aria-live="polite">
@@ -197,7 +196,7 @@ export function CatalogoVista() {
                   aria-controls={ID_PANEL_MOVIL}
                   aria-expanded={panel.abiertoMovil}
                   title="Categorías y puesto"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-tinta shadow-tarjeta ring-1 ring-crema-300 transition-colors hover:bg-crema-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 sm:w-auto sm:px-4 lg:hidden"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-crema-100 text-sm font-semibold text-tinta transition-colors hover:bg-crema-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 sm:w-auto sm:px-4 lg:hidden"
                 >
                   <IconoFiltros className="h-[1.1rem] w-[1.1rem] text-marca-700" />
                   <span className="sr-only sm:not-sr-only">Categorías</span>
@@ -209,7 +208,7 @@ export function CatalogoVista() {
                   id={idOrden}
                   value={filtros.orden}
                   onChange={(e) => aplicar({ orden: e.target.value as Orden })}
-                  className="h-11 w-[8.75rem] rounded-full border-0 bg-white pl-4 pr-8 text-sm font-bold text-tinta shadow-tarjeta ring-1 ring-crema-300 transition hover:ring-crema-400 focus:outline-none focus:ring-2 focus:ring-marca-600 sm:w-auto sm:pr-9"
+                  className="h-11 w-[9.75rem] rounded-xl border-0 bg-crema-100 pl-3 pr-7 text-sm font-semibold text-tinta transition hover:bg-crema-200 focus:outline-none focus:ring-2 focus:ring-marca-600 sm:w-auto sm:pr-9"
                 >
                   {ORDENES.map((o) => (
                     <option key={o.valor} value={o.valor}>
@@ -310,7 +309,7 @@ function PanelMovil({ abierto, idTitulo, children }: { abierto: boolean; idTitul
           <button
             type="button"
             onClick={cerrarPanelMovil}
-            className="w-full rounded-full bg-marca-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
+            className="w-full rounded-xl bg-marca-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-marca-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-600 focus-visible:ring-offset-2"
           >
             Ver productos
           </button>

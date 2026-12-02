@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { UsersModule } from '../users/users.module.js';
 import {
+  ASIGNACION_TRABAJADOR_REPOSITORY,
   COMERCIANTE_REPOSITORY,
   PUESTO_REPOSITORY,
   USUARIO_CONSULTA_PORT,
+  type AsignacionTrabajadorRepository,
   type ComercianteRepository,
   type PuestoRepository,
   type UsuarioConsultaPort,
@@ -18,9 +20,10 @@ import {
   ObtenerPuesto,
 } from './application/use-cases/gestion-merchants.use-cases.js';
 import { ListarIdsPuestosDeTitular, ListarPuestos, ObtenerPuestoParaProductos, RegistrarPuesto } from './application/use-cases/puestos.use-cases.js';
+import { AsignarTrabajador, ListarIdsPuestosDeTrabajador, ListarTrabajadoresDePuesto, RetirarTrabajador } from './application/use-cases/trabajadores.use-cases.js';
 import { ComerciantesController } from './entry-adapters/controllers/comerciantes.controller.js';
 import { UsuarioConsultaAdapter } from './infrastructure/adapters/usuario-consulta.adapter.js';
-import { PrismaComercianteRepository, PrismaPuestoRepository } from './infrastructure/persistence/prisma-merchants.repositories.js';
+import { PrismaAsignacionTrabajadorRepository, PrismaComercianteRepository, PrismaPuestoRepository } from './infrastructure/persistence/prisma-merchants.repositories.js';
 
 /** Raíz de composición del módulo Comerciantes y puestos. */
 @Module({
@@ -30,6 +33,7 @@ import { PrismaComercianteRepository, PrismaPuestoRepository } from './infrastru
     { provide: COMERCIANTE_REPOSITORY, useClass: PrismaComercianteRepository },
     { provide: PUESTO_REPOSITORY, useClass: PrismaPuestoRepository },
     { provide: USUARIO_CONSULTA_PORT, useClass: UsuarioConsultaAdapter },
+    { provide: ASIGNACION_TRABAJADOR_REPOSITORY, useClass: PrismaAsignacionTrabajadorRepository },
     {
       provide: RegistrarComerciante,
       useFactory: (c: ComercianteRepository, u: UsuarioConsultaPort) => new RegistrarComerciante(c, u),
@@ -44,13 +48,13 @@ import { PrismaComercianteRepository, PrismaPuestoRepository } from './infrastru
     },
     {
       provide: ListarPuestos,
-      useFactory: (p: PuestoRepository, c: ComercianteRepository) => new ListarPuestos(p, c),
-      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY],
+      useFactory: (p: PuestoRepository, c: ComercianteRepository, a: AsignacionTrabajadorRepository) => new ListarPuestos(p, c, a),
+      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY, ASIGNACION_TRABAJADOR_REPOSITORY],
     },
     {
       provide: ObtenerPuestoParaProductos,
-      useFactory: (p: PuestoRepository, c: ComercianteRepository) => new ObtenerPuestoParaProductos(p, c),
-      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY],
+      useFactory: (p: PuestoRepository, c: ComercianteRepository, a: AsignacionTrabajadorRepository) => new ObtenerPuestoParaProductos(p, c, a),
+      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY, ASIGNACION_TRABAJADOR_REPOSITORY],
     },
     {
       provide: ListarIdsPuestosDeTitular,
@@ -67,11 +71,27 @@ import { PrismaComercianteRepository, PrismaPuestoRepository } from './infrastru
     { provide: CambiarEstadoPuesto, useFactory: (p: PuestoRepository) => new CambiarEstadoPuesto(p), inject: [PUESTO_REPOSITORY] },
     {
       provide: ObtenerPuesto,
-      useFactory: (p: PuestoRepository, c: ComercianteRepository) => new ObtenerPuesto(p, c),
-      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY],
+      useFactory: (p: PuestoRepository, c: ComercianteRepository, a: AsignacionTrabajadorRepository) => new ObtenerPuesto(p, c, a),
+      inject: [PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY, ASIGNACION_TRABAJADOR_REPOSITORY],
+    },
+    {
+      provide: AsignarTrabajador,
+      useFactory: (a: AsignacionTrabajadorRepository, p: PuestoRepository, u: UsuarioConsultaPort) => new AsignarTrabajador(a, p, u),
+      inject: [ASIGNACION_TRABAJADOR_REPOSITORY, PUESTO_REPOSITORY, USUARIO_CONSULTA_PORT],
+    },
+    { provide: RetirarTrabajador, useFactory: (a: AsignacionTrabajadorRepository) => new RetirarTrabajador(a), inject: [ASIGNACION_TRABAJADOR_REPOSITORY] },
+    {
+      provide: ListarTrabajadoresDePuesto,
+      useFactory: (a: AsignacionTrabajadorRepository, p: PuestoRepository, c: ComercianteRepository) => new ListarTrabajadoresDePuesto(a, p, c),
+      inject: [ASIGNACION_TRABAJADOR_REPOSITORY, PUESTO_REPOSITORY, COMERCIANTE_REPOSITORY],
+    },
+    {
+      provide: ListarIdsPuestosDeTrabajador,
+      useFactory: (a: AsignacionTrabajadorRepository) => new ListarIdsPuestosDeTrabajador(a),
+      inject: [ASIGNACION_TRABAJADOR_REPOSITORY],
     },
     { provide: ListarPuestosPublicos, useFactory: (p: PuestoRepository) => new ListarPuestosPublicos(p), inject: [PUESTO_REPOSITORY] },
   ],
-  exports: [ObtenerPuestoParaProductos, ListarIdsPuestosDeTitular],
+  exports: [ObtenerPuestoParaProductos, ListarIdsPuestosDeTitular, ListarIdsPuestosDeTrabajador],
 })
 export class MerchantsModule {}

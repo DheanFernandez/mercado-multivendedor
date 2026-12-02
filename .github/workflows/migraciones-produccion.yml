@@ -1,0 +1,73 @@
+# Migraciones de la base de PRODUCCIÓN (Supabase). Manual y con aprobación: NUNCA se ejecuta solo ni en cada push.
+#
+# Antes de aprobar: (1) respaldo de la base con pg_dump, (2) revisar «prisma migrate status» (la primera ejecución sin
+# escribir APLICAR solo lo muestra) y (3) autorización del responsable. Procedimiento: ops/despliegue/flujo-cicd.md §7.
+#
+# Requisitos (se configuran una sola vez en GitHub, ver ops/despliegue/flujo-cicd.md):
+#   - Entorno «produccion» (Settings → Environments) con «Required reviewers»: es la aprobación manual de cada ejecución.
+#   - Secreto DIRECT_URL del entorno: conexión de SESIÓN de Supabase (puerto 5432) con
+#     «?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt» (sin uselibpqcompat ni sslaccept). El job lo comprueba.
+# Solo corre sobre `main`; una rama experimental no puede tocar producción. Nunca se usan `migrate reset` ni `db push`.
+name: Migraciones de producción
+
+on:
+  workflow_dispatch:
+    inputs:
+      aplicar:
+        description: 'Escriba APLICAR para ejecutar «prisma migrate deploy». Con cualquier otro valor solo se muestra el estado.'
+        required: false
+        default: ''
+      respaldo:
+        description: 'Escriba RESPALDO-VERIFICADO solo si ya restauró el pg_dump de hoy en una base de prueba (ops/despliegue/procedimiento-migraciones-produccion.md §2).'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migraciones-produccion
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: produccion
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Exigir TLS con certificado verificado en DIRECT_URL (nunca cifrado sin verificar)
+        run: |
+          test -n "$DIRECT_URL" || { echo "Falta el secreto DIRECT_URL en el entorno produccion."; exit 1; }
+          case "$DIRECT_URL" in
+            *sslmode=verify-full*sslrootcert=certs/supabase-root-2021-ca.crt*|*sslrootcert=certs/supabase-root-2021-ca.crt*sslmode=verify-full*) ;;
+            *) echo "DIRECT_URL debe contener sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt"; exit 1 ;;
+          esac
+          case "$DIRECT_URL" in *uselibpqcompat*|*sslaccept*) echo "DIRECT_URL no admite uselibpqcompat ni sslaccept."; exit 1 ;; esac
+          test -f certs/supabase-root-2021-ca.crt || { echo "Falta backend/certs/supabase-root-2021-ca.crt"; exit 1; }
+          echo "TLS verificado: OK (no se muestra la URL)."
+      - name: Estado antes de migrar (solo lectura)
+        run: npx prisma migrate status
+      - name: Comprobar confirmación de respaldo
+        if: ${{ inputs.aplicar == 'APLICAR' }}
+        env:
+          RESPALDO: ${{ inputs.respaldo }}
+        run: |
+          [ "$RESPALDO" = "RESPALDO-VERIFICADO" ] || { echo "Falta confirmar el respaldo verificado (input respaldo)."; exit 1; }
+      - name: Aplicar migraciones pendientes
+        if: ${{ inputs.aplicar == 'APLICAR' }}
+        run: npx prisma migrate deploy
+      - name: Estado después de migrar
+        if: ${{ inputs.aplicar == 'APLICAR' }}
+        run: npx prisma migrate status
