@@ -6,7 +6,7 @@ const PROD = {
   SUPABASE_URL: 'https://abc.supabase.co',
   SUPABASE_JWT_SECRET: '',
   FRONTEND_URL: 'https://mercado.example.com',
-  DATABASE_URL: 'postgresql://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres',
+  DATABASE_URL: 'postgresql://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt',
   PEDIDOS_RESERVA_MINUTOS: '1440',
   PEDIDOS_EXPIRACION_SEGUNDOS: '60',
 };
@@ -29,6 +29,17 @@ describe('problemasConfiguracionProduccion', () => {
   it('rechaza un frontend sin https y la base local de desarrollo', () => {
     const p = problemasConfiguracionProduccion({ ...PROD, FRONTEND_URL: 'http://localhost:3001', DATABASE_URL: 'postgresql://u:p@127.0.0.1:55434/mercado_dev' });
     expect(p).toHaveLength(2);
+  });
+
+  it('exige TLS hacia la base remota: sin sslmode la conexión viajaría sin cifrar', () => {
+    const sinTls = 'postgresql://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres';
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls }).join(' ')).toMatch(/DATABASE_URL debe exigir TLS/);
+    // verify-full sin el certificado raíz no conecta (la cadena de Supabase no está en el almacén de Node) y require sin libpq tampoco
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=verify-full' }).join(' ')).toMatch(/TLS/);
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=require' }).join(' ')).toMatch(/TLS/);
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=disable&uselibpqcompat=true' }).join(' ')).toMatch(/TLS/);
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=require&uselibpqcompat=true' })).toEqual([]);
+    expect(problemasConfiguracionProduccion(PROD)).toEqual([]);
   });
 
   it('exige las variables de pedidos: plazo de reserva y expiración periódica válidos', () => {
