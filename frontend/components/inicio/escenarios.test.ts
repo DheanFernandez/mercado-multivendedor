@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MENSAJES_VERIFICADOS, MENSAJES_VISTA_PREVIA, elegirMensajes } from "@/components/inicio/escenarios";
@@ -71,5 +71,22 @@ describe("procedencia de las imágenes de vista previa", () => {
     expect(g).toContain("/public/escenarios-preview/*");
     expect(g).toContain("!/public/escenarios-preview/procedencia.json");
     expect(g).not.toMatch(/^!\/public\/escenarios-preview\/.*\.webp/m);
+  });
+});
+
+describe("versión productiva: los recursos del carrusel existen y no salen de carpetas ignoradas por Git", () => {
+  const rutas = MENSAJES_VERIFICADOS.flatMap((m) => (m.medio.tipo === "video" ? [...m.medio.fuentes.map((f) => f.src), m.medio.poster] : [m.medio.src]));
+  // Carpetas de public/ que Git ignora (se leen del propio .gitignore): lo que viva ahí no existe en el CI ni en Vercel.
+  const ignoradas = [...readFileSync(join(raiz, ".gitignore"), "utf8").matchAll(/^\/public\/([^/\s]+)\/\*$/gm)].map((m) => m[1]!);
+
+  it("hay recursos productivos y el .gitignore declara las carpetas locales conocidas", () => {
+    expect(rutas.length).toBeGreaterThanOrEqual(4);
+    expect(ignoradas).toEqual(expect.arrayContaining(["categorias", "escenarios-preview"]));
+  });
+  it.each(rutas)("%s existe en public/", (ruta) => {
+    expect(existsSync(join(raiz, "public", ruta))).toBe(true);
+  });
+  it.each(rutas)("%s no está en una carpeta ignorada por Git", (ruta) => {
+    expect(ignoradas).not.toContain(ruta.split("/")[1]);
   });
 });

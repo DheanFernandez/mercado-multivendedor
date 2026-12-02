@@ -119,11 +119,24 @@ jobs:
     needs: [secretos, atribucion, backend, frontend]
     runs-on: ubuntu-latest
     steps:
-      - name: Comprobar que ningún trabajo falló
+      - name: Exigir que cada trabajo obligatorio haya terminado en éxito
         env:
-          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+          EVENTO: ${{ github.event_name }}
+          SECRETOS: ${{ needs.secretos.result }}
+          ATRIBUCION: ${{ needs.atribucion.result }}
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
         run: |
-          echo "Resultados: $RESULTADOS"
-          case " $RESULTADOS " in
-            *" failure "* | *" cancelled "*) echo "Hay trabajos fallidos o cancelados."; exit 1 ;;
-          esac
+          echo "evento=$EVENTO secretos=$SECRETOS atribucion=$ATRIBUCION backend=$BACKEND frontend=$FRONTEND"
+          fallo=0
+          # «skipped» NO es éxito: un trabajo obligatorio omitido por error no debe dar el check en verde.
+          for par in "secretos:$SECRETOS" "backend:$BACKEND" "frontend:$FRONTEND"; do
+            [ "${par#*:}" = "success" ] || { echo "ERROR: «${par%%:*}» terminó en «${par#*:}» (debe ser success)."; fallo=1; }
+          done
+          # `atribucion` solo existe en pull requests: allí es obligatoria; en un push debe constar como omitida.
+          if [ "$EVENTO" = "pull_request" ]; then
+            [ "$ATRIBUCION" = "success" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (debe ser success en un pull request)."; fallo=1; }
+          else
+            [ "$ATRIBUCION" = "skipped" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (en un push debe estar omitida)."; fallo=1; }
+          fi
+          exit "$fallo"

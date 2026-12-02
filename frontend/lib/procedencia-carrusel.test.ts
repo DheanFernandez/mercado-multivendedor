@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { fotoDeCategoria } from "@/components/tienda/FotoCategoria";
 
 /**
  * Medios del carrusel (`public/carrusel`): cada video y su póster tienen procedencia verificable, licencia admitida (sin
  * «SA»), se rotulan como ilustrativos y su crédito es visible en la interfaz; la huella detecta una sustitución posterior.
- * Fotos de categoría (`public/categorias`): existen y pesan poco; su origen queda registrado (los derechos los confirma el
- * responsable del proyecto).
+ * Fotos de categoría (`public/categorias`): sus derechos de publicación están SIN confirmar, así que no se versionan (solo su
+ * registro de procedencia) y producción dibuja iconos. Estas pruebas no exigen que las fotos existan: en el CI y en producción
+ * no están; si existen en un equipo de desarrollo, se comprueba que estén registradas.
  */
 const CARRUSEL = join(process.cwd(), "public", "carrusel");
 const LICENCIA_ADMITIDA = /^(CC0( 1\.0)?|Public domain|Dominio público|CC BY [1-4]\.0)$/;
@@ -55,18 +55,43 @@ describe("procedencia de los videos del carrusel", () => {
   });
 });
 
-describe("fotos de categoría", () => {
-  const claves = ["todas", "abarrotes", "carnes", "frutas", "lacteos", "granos", "pescados", "tuberculos", "verduras", "hortalizas", "huevos", "panaderia", "otra"] as const;
-  it.each(claves)("%s: apunta a una foto que existe y pesa ≤ 60 KB", (clave) => {
-    const ruta = join(process.cwd(), "public", fotoDeCategoria(clave));
-    expect(existsSync(ruta)).toBe(true);
-    expect(statSync(ruta).size).toBeLessThanOrEqual(60 * 1024);
+describe("fotos de categoría (derechos sin confirmar: no se publican)", () => {
+  const raiz = process.cwd();
+  const dir = join(raiz, "public", "categorias");
+  const registro = JSON.parse(readFileSync(join(dir, "procedencia.json"), "utf8")) as { archivos: string[]; licencia: string; uso: string }[];
+  const registrados = registro.flatMap((x) => x.archivos);
+  const gitignore = readFileSync(join(raiz, ".gitignore"), "utf8");
+  /** Fotos presentes en ESTE equipo: ninguna en el CI ni en producción; las 9 de la persona responsable en su equipo. */
+  const locales = readdirSync(dir).filter((f) => f.endsWith(".webp"));
+
+  it("el registro de procedencia está versionado, describe las fotos y declara su licencia como pendiente de confirmar", () => {
+    expect(registrados.length).toBeGreaterThan(0);
+    expect(new Set(registrados).size).toBe(registrados.length);
+    for (const f of registrados) expect(f).toMatch(/^[a-z]+\.webp$/);
+    expect(registro[0]!.licencia).toMatch(/Por confirmar/);
+    expect(registro[0]!.uso).toMatch(/No son fotograf[ií]as de los productos ni de los puestos/);
   });
-  it("su procedencia está registrada y aclara que no son fotos de productos ni de puestos", () => {
-    const e = JSON.parse(readFileSync(join(process.cwd(), "public", "categorias", "procedencia.json"), "utf8")) as { archivos: string[]; uso: string }[];
-    const registrados = e.flatMap((x) => x.archivos).sort();
-    const reales = readdirSync(join(process.cwd(), "public", "categorias")).filter((f) => f.endsWith(".webp")).sort();
-    expect(registrados).toEqual(reales);
-    expect(e[0]!.uso).toMatch(/No son fotograf[ií]as de los productos ni de los puestos/);
+
+  it("las fotos están fuera de Git: solo se versiona el registro, nunca un .webp de la carpeta", () => {
+    expect(gitignore).toContain("/public/categorias/*");
+    expect(gitignore).toContain("!/public/categorias/procedencia.json");
+    expect(gitignore).not.toMatch(/^!\/public\/categorias\/.*\.webp/m);
+  });
+
+  it("toda foto presente en este equipo está registrada y pesa ≤ 60 KB (sin fotos locales no comprueba nada: es lo esperado en el CI)", () => {
+    for (const f of locales) {
+      expect(registrados, f).toContain(f);
+      expect(statSync(join(dir, f)).size, f).toBeLessThanOrEqual(60 * 1024);
+    }
+  });
+
+  it("el código solo nombra /categorias/ desde el módulo de desarrollo FotoLocalCategoria (ninguna ruta de foto en el camino de producción)", () => {
+    const fuentes = ["app", "components", "lib"].flatMap((d) =>
+      (readdirSync(join(raiz, d), { recursive: true }) as string[])
+        .map((f) => `${d}/${f.split(sep).join("/")}`)
+        .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.(ts|tsx)$/.test(f)),
+    );
+    const nombran = fuentes.filter((f) => /["'`]\/categorias\//.test(readFileSync(join(raiz, f), "utf8")));
+    expect(nombran).toEqual(["components/tienda/FotoLocalCategoria.tsx"]);
   });
 });

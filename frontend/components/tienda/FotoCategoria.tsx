@@ -1,29 +1,29 @@
-import Image from "next/image";
+import { IconoCanasta, IconoCategoria } from "@/components/iconos";
+import { FotoLocalCategoria } from "@/components/tienda/FotoLocalCategoria";
+import { TONOS } from "@/components/tienda/tonos";
 import type { ClaveCategoria } from "@/lib/catalogo";
 
 /**
- * Foto de portada de cada tipo de categoría (frontend/public/categorias, con su procedencia.json). Ilustran la categoría; no
- * son fotos de productos ni de puestos. Los tipos sin foto propia usan la de su familia: hortalizas → verduras, huevos →
- * lácteos, panadería y «otra» → la cesta de «Todos». Es decorativa (`alt=""`): el nombre de la categoría va siempre como texto.
+ * Imagen de cada categoría en los círculos de «Categorías»: su icono de línea sobre un fondo suave del tono de la categoría
+ * (`TONOS`). Es lo que ve producción, que NO lleva fotografías de categoría: sus derechos de publicación están sin confirmar y
+ * `public/categorias/` no se versiona (solo su procedencia.json). Es decorativa (`aria-hidden`): el nombre de la categoría va
+ * siempre como texto.
+ * En desarrollo, y solo si la carpeta local tiene las fotos, se superponen al icono (`NEXT_PUBLIC_FOTOS_CATEGORIA_LOCALES=0` las apaga).
  */
-const ARCHIVO: Record<ClaveCategoria | "todas", string> = {
-  todas: "todas",
-  abarrotes: "abarrotes",
-  carnes: "carnes",
-  frutas: "frutas",
-  lacteos: "lacteos",
-  granos: "granos",
-  pescados: "pescados",
-  tuberculos: "tuberculos",
-  verduras: "verduras",
-  hortalizas: "verduras",
-  huevos: "lacteos",
-  panaderia: "todas",
-  otra: "todas",
-};
-
-export const fotoDeCategoria = (clave: ClaveCategoria | "todas") => `/categorias/${ARCHIVO[clave]}.webp`;
+export function usarFotosLocales(entorno: { NODE_ENV?: string; NEXT_PUBLIC_FOTOS_CATEGORIA_LOCALES?: string }): boolean {
+  return entorno.NODE_ENV === "development" && entorno.NEXT_PUBLIC_FOTOS_CATEGORIA_LOCALES !== "0";
+}
 
 export function FotoCategoria({ clave, sizes = "96px", className = "" }: { clave: ClaveCategoria | "todas"; sizes?: string; className?: string }) {
-  return <Image src={fotoDeCategoria(clave)} alt="" width={384} height={384} sizes={sizes} draggable={false} className={`h-full w-full object-cover ${className}`} />;
+  const todas = clave === "todas";
+  const tono = TONOS[clave];
+  const fotosLocales = usarFotosLocales({ NODE_ENV: process.env.NODE_ENV, NEXT_PUBLIC_FOTOS_CATEGORIA_LOCALES: process.env.NEXT_PUBLIC_FOTOS_CATEGORIA_LOCALES });
+  const icono = `relative h-[54%] w-[54%] ${todas ? "text-marca-700" : tono.icono}`;
+  return (
+    <span className={`relative flex h-full w-full items-center justify-center ${todas ? "bg-marca-100" : tono.tinte} ${className}`}>
+      <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-white/70 via-white/10 to-black/[0.05]" />
+      {todas ? <IconoCanasta className={icono} /> : <IconoCategoria clave={clave} className={icono} />}
+      {fotosLocales && <FotoLocalCategoria clave={clave} sizes={sizes} />}
+    </span>
+  );
 }
