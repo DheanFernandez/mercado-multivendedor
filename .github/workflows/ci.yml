@@ -1,14 +1,34 @@
 # Integración continua mínima (RC10; EQ-07 pide ejecutar las verificaciones en cada pull request).
 # La base de pruebas es un servicio PostgreSQL del propio flujo, con la MISMA dirección que usa el entorno local
 # (127.0.0.1:55433/mercado_test), de modo que la guarda de seguridad de las pruebas se cumple igual. No se usa Supabase.
+#
+# Flujo de ramas (ops/despliegue/flujo-cicd.md): feat/* y fix/* → pull request a `develop` → pull request a `main`.
+# Render despliega `main` SOLO cuando todas las comprobaciones de este flujo pasan (autoDeployTrigger: checksPass), y Vercel
+# publica en producción solo desde `main`. El check que protege las ramas es el último trabajo, `ci-ok`.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
+
+# Permisos mínimos del GITHUB_TOKEN: este flujo solo lee el repositorio.
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la ejecución anterior del pull request (no la de main/develop).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Ningún commit puede llevar credenciales, volcados de base de datos ni archivos .env.
+  secretos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh ops/despliegue/verificar-secretos.sh
+
   # Los commits de un pull request no pueden llevar atribuciones de IA (Co-Authored-By / Generated-By de Claude, etc.).
   atribucion:
     if: github.event_name == 'pull_request'
@@ -91,3 +111,32 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # Check único y estable para las reglas de protección de rama (ops/despliegue/github/): exige que TODOS los trabajos
+  # anteriores hayan pasado. `atribucion` se omite en los push (solo aplica a pull requests) y eso es correcto.
+  ci-ok:
+    if: always()
+    needs: [secretos, atribucion, backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Exigir que cada trabajo obligatorio haya terminado en éxito
+        env:
+          EVENTO: ${{ github.event_name }}
+          SECRETOS: ${{ needs.secretos.result }}
+          ATRIBUCION: ${{ needs.atribucion.result }}
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: |
+          echo "evento=$EVENTO secretos=$SECRETOS atribucion=$ATRIBUCION backend=$BACKEND frontend=$FRONTEND"
+          fallo=0
+          # «skipped» NO es éxito: un trabajo obligatorio omitido por error no debe dar el check en verde.
+          for par in "secretos:$SECRETOS" "backend:$BACKEND" "frontend:$FRONTEND"; do
+            [ "${par#*:}" = "success" ] || { echo "ERROR: «${par%%:*}» terminó en «${par#*:}» (debe ser success)."; fallo=1; }
+          done
+          # `atribucion` solo existe en pull requests: allí es obligatoria; en un push debe constar como omitida.
+          if [ "$EVENTO" = "pull_request" ]; then
+            [ "$ATRIBUCION" = "success" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (debe ser success en un pull request)."; fallo=1; }
+          else
+            [ "$ATRIBUCION" = "skipped" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (en un push debe estar omitida)."; fallo=1; }
+          fi
+          exit "$fallo"

@@ -27,6 +27,7 @@
     "postinstall": "prisma generate",
     "test:db": "node ../ops/medicion/test-db.mjs test",
     "usuarios:promover": "node dist/scripts/promover-rol.js",
+    "pedidos:expirar": "node dist/scripts/expirar-pedidos.js",
     "storage:verificar": "node dist/scripts/verificar-storage.js",
     "seed:medicion": "node dist/scripts/seed-medicion.js",
     "db:test:up": "node ../ops/medicion/test-db.mjs up",

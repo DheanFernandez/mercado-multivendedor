@@ -3,7 +3,7 @@ import { Rol, esAdministrador, type Actor } from '../../../../shared/domain/acto
 import { ErrorProhibido } from '../../../../shared/domain/errors.js';
 import { ComercianteInactivoError, ComercianteNoEncontradoError } from '../../domain/errors.js';
 import { Puesto } from '../../domain/puesto.entity.js';
-import type { ComercianteRepository, PuestoRepository } from '../ports/ports.js';
+import type { AsignacionTrabajadorRepository, ComercianteRepository, PuestoRepository } from '../ports/ports.js';
 import { validarPaginacion } from './comerciantes.use-cases.js';
 
 /** RF07 / HU22. Solo el administrador registra puestos, asignados a un comerciante activo. */
@@ -27,16 +27,27 @@ export class RegistrarPuesto {
 /**
  * Administrador: todos los puestos (opcionalmente de un comerciante).
  * Comerciante: únicamente los puestos que tiene asignados (RF46, actores §5).
+ * Trabajador de puesto: únicamente los puestos en los que un administrador lo asignó.
  */
 export class ListarPuestos {
   constructor(
     private readonly puestos: PuestoRepository,
     private readonly comerciantes: ComercianteRepository,
+    private readonly asignaciones?: AsignacionTrabajadorRepository,
   ) {}
 
   async ejecutar(actor: Actor, opciones: { comercianteId?: string; limite?: number; desplazamiento?: number } = {}): Promise<Puesto[]> {
     const paginacion = validarPaginacion(opciones.limite, opciones.desplazamiento);
     if (esAdministrador(actor)) return this.puestos.listar({ comercianteId: opciones.comercianteId, ...paginacion });
+    if (actor.rol === Rol.TRABAJADOR_PUESTO && this.asignaciones) {
+      if (opciones.comercianteId) throw new ErrorProhibido('No puede filtrar puestos por comerciante.');
+      const ids = await this.asignaciones.idsPuestosDeTrabajador(actor.id);
+      const puestos = await Promise.all(ids.map((id) => this.puestos.buscarPorId(id)));
+      return puestos
+        .filter((p): p is Puesto => p !== null)
+        .sort((a, b) => a.codigo.localeCompare(b.codigo))
+        .slice(paginacion.desplazamiento, paginacion.desplazamiento + paginacion.limite);
+    }
     if (actor.rol !== Rol.COMERCIANTE) throw new ErrorProhibido('No tiene permiso para listar puestos.');
     const propio = await this.comerciantes.buscarPorUsuarioId(actor.id);
     if (!propio) throw new ErrorProhibido('No tiene un perfil de comerciante.');
@@ -55,6 +66,8 @@ export interface PuestoParaProductos {
   operativo: boolean;
   /** Usuario titular (comerciante) del puesto: base de la autorización por propiedad. */
   usuarioIdTitular: string;
+  /** Usuarios TRABAJADOR_PUESTO asignados al puesto (permisos limitados: inventario y lectura). */
+  usuarioIdsTrabajadores: string[];
 }
 
 /** API pública interna del módulo: datos mínimos de un puesto para que otros módulos autoricen por propiedad. */
@@ -62,6 +75,7 @@ export class ObtenerPuestoParaProductos {
   constructor(
     private readonly puestos: PuestoRepository,
     private readonly comerciantes: ComercianteRepository,
+    private readonly asignaciones?: AsignacionTrabajadorRepository,
   ) {}
 
   async ejecutar(puestoId: string): Promise<PuestoParaProductos | null> {
@@ -75,6 +89,7 @@ export class ObtenerPuestoParaProductos {
       nombre: puesto.nombre,
       operativo: puesto.estado === 'ACTIVO' && comerciante.activo,
       usuarioIdTitular: comerciante.usuarioId,
+      usuarioIdsTrabajadores: this.asignaciones ? (await this.asignaciones.listarPorPuesto(puesto.id)).map((a) => a.usuarioId) : [],
     };
   }
 }

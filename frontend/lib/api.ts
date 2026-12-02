@@ -1,7 +1,29 @@
 "use client";
 
 import { supabase } from "@/lib/supabase";
-import type { Carrito, Categoria, Comerciante, Pagina, Perfil, Producto, ProductoCatalogo, Puesto, Rol } from "@/lib/tipos";
+import { publicarCantidad, publicarCarrito } from "@/lib/contadorCarrito";
+import type {
+  Promocion,
+  AsignacionTrabajador,
+  DisponibilidadPagos,
+  EstadoSubpedido,
+  PagoEnLinea,
+  Pedido,
+  ResumenPedido,
+  SubpedidoRecibido,
+  Carrito,
+  Categoria,
+  Comerciante,
+  ExistenciasProducto,
+  MovimientoInventario,
+  Pagina,
+  Perfil,
+  Producto,
+  ProductoCatalogo,
+  Puesto,
+  Rol,
+  TipoMovimientoManual,
+} from "@/lib/tipos";
 
 export type { Perfil } from "@/lib/tipos";
 
@@ -84,17 +106,19 @@ export interface FiltroCatalogo {
   precioMin?: string;
   precioMax?: string;
   orden?: string;
+  /** true: solo productos con promoción vigente. */
+  enOferta?: boolean;
   pagina?: number;
   limite?: number;
 }
-export const buscarCatalogo = (f: FiltroCatalogo) => peticion<Pagina<ProductoCatalogo>>(`/api/v1/catalogo/productos${consulta({ ...f })}`);
+export const buscarCatalogo = (f: FiltroCatalogo) => peticion<Pagina<ProductoCatalogo>>(`/api/v1/catalogo/productos${consulta({ ...f, enOferta: f.enOferta ? "true" : undefined })}`);
 export const detalleCatalogo = (id: string) => peticion<ProductoCatalogo>(`/api/v1/catalogo/productos/${encodeURIComponent(id)}`);
 
 // ───── Gestión (requiere sesión; la autorización real la aplica el backend) ─────
 
 export const misPuestos = () => peticion<Puesto[]>("/api/v1/puestos", {}, true);
 
-export const listarProductos = (f: { estado?: string; pagina?: number; limite?: number }) =>
+export const listarProductos = (f: { estado?: string; puestoId?: string; pagina?: number; limite?: number }) =>
   peticion<Pagina<Producto>>(`/api/v1/productos${consulta({ ...f })}`, {}, true);
 export const obtenerProducto = (id: string) => peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}`, {}, true);
 
@@ -112,14 +136,46 @@ export const actualizarProducto = (id: string, d: Partial<Omit<DatosProducto, "p
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}`, json("PATCH", d), true);
 export const cambiarEstadoProducto = (id: string, accion: "PUBLICAR" | "DESACTIVAR") =>
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/estado`, json("PATCH", { accion }), true);
-export const subirImagen = (id: string, archivo: File, textoAlternativo?: string) => {
+/** Declaración de procedencia que exige el servidor (spec 007, CA-UI-13). */
+export interface DeclaracionImagen {
+  procedencia: "PROPIA" | "AUTORIZADA" | "ILUSTRATIVA";
+  detalleProcedencia?: string;
+}
+
+export const subirImagen = (id: string, archivo: File, declaracion: DeclaracionImagen, textoAlternativo?: string) => {
   const f = new FormData();
   f.append("archivo", archivo);
   if (textoAlternativo) f.append("textoAlternativo", textoAlternativo);
+  f.append("procedencia", declaracion.procedencia);
+  if (declaracion.detalleProcedencia?.trim()) f.append("detalleProcedencia", declaracion.detalleProcedencia.trim());
+  // Solo se envía tras marcar la casilla de confirmación en la interfaz.
+  f.append("confirmacion", "true");
   return peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/imagenes`, { method: "POST", body: f }, true);
 };
 export const eliminarImagen = (id: string, imagenId: string) =>
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/imagenes/${encodeURIComponent(imagenId)}`, { method: "DELETE" }, true);
+
+// ───── Promociones del comerciante (solo el titular escribe) ─────
+
+export interface DatosPromocion {
+  tipo: "PRECIO_OFERTA" | "REGALO" | "DESCUENTO_OTRO";
+  precioOferta?: string;
+  compraMinima?: number;
+  productoBeneficioId?: string;
+  cantidadRegalo?: number;
+  porcentajeDescuento?: number;
+  /** ISO 8601; opcional (sin fecha, no vence). */
+  vigenteHasta?: string;
+}
+export const listarPromociones = () => peticion<Promocion[]>("/api/v1/promociones", {}, true);
+/** La promoción del producto, o null si no tiene (el servidor responde 404). */
+export const obtenerPromocion = (productoId: string) =>
+  peticion<Promocion>(`/api/v1/productos/${encodeURIComponent(productoId)}/promocion`, {}, true).catch((e: unknown) => {
+    if (e instanceof ErrorApi && e.estado === 404) return null;
+    throw e;
+  });
+export const guardarPromocion = (productoId: string, d: DatosPromocion) => peticion<Promocion>(`/api/v1/productos/${encodeURIComponent(productoId)}/promocion`, json("PUT", d), true);
+export const quitarPromocion = (productoId: string) => peticion<{ productoId: string; promocion: null }>(`/api/v1/productos/${encodeURIComponent(productoId)}/promocion`, { method: "DELETE" }, true);
 
 // ───── Categorías (administrador) ─────
 
@@ -162,16 +218,73 @@ export const actualizarPuesto = (id: string, d: { codigo?: string; nombre?: stri
 export const cambiarEstadoPuesto = (id: string, activo: boolean) =>
   peticion<Puesto>(`/api/v1/puestos/${encodeURIComponent(id)}/estado`, json("PATCH", { activo }), true);
 
+// ───── Trabajadores de puesto (asignación solo por el administrador; el titular consulta) ─────
+
+const rutaTrabajadores = (puestoId: string) => `/api/v1/puestos/${encodeURIComponent(puestoId)}/trabajadores`;
+export const trabajadoresDePuesto = (puestoId: string) => peticion<AsignacionTrabajador[]>(rutaTrabajadores(puestoId), {}, true);
+export const asignarTrabajador = (puestoId: string, usuarioId: string) =>
+  peticion<AsignacionTrabajador>(`${rutaTrabajadores(puestoId)}/${encodeURIComponent(usuarioId)}`, { method: "PUT" }, true);
+export const retirarTrabajador = (puestoId: string, usuarioId: string) =>
+  peticion<AsignacionTrabajador[]>(`${rutaTrabajadores(puestoId)}/${encodeURIComponent(usuarioId)}`, { method: "DELETE" }, true);
+
 /** Público: puestos operativos, para filtrar el catálogo (RF18). */
 export const puestosPublicos = () => peticion<{ id: string; codigo: string; nombre: string }[]>("/api/v1/puestos/publicos");
 
 // ───── Carrito multivendedor (solo CLIENTE; cada respuesta devuelve el carrito completo) ─────
 
-export const obtenerCarrito = () => peticion<Carrito>("/api/v1/carrito", {}, true);
+/** Toda respuesta del carrito alimenta el contador del encabezado (lib/contadorCarrito.ts). */
+const conContador = async (pendiente: Promise<Carrito>) => {
+  const carrito = await pendiente;
+  publicarCarrito(carrito);
+  return carrito;
+};
+export const obtenerCarrito = () => conContador(peticion<Carrito>("/api/v1/carrito", {}, true));
 export const agregarAlCarrito = (productoId: string, cantidad: number) =>
-  peticion<Carrito>("/api/v1/carrito/items", json("POST", { productoId, cantidad }), true);
+  conContador(peticion<Carrito>("/api/v1/carrito/items", json("POST", { productoId, cantidad }), true));
 export const actualizarCantidadCarrito = (productoId: string, cantidad: number) =>
-  peticion<Carrito>(`/api/v1/carrito/items/${encodeURIComponent(productoId)}`, json("PATCH", { cantidad }), true);
+  conContador(peticion<Carrito>(`/api/v1/carrito/items/${encodeURIComponent(productoId)}`, json("PATCH", { cantidad }), true));
 export const quitarDelCarrito = (productoId: string) =>
-  peticion<Carrito>(`/api/v1/carrito/items/${encodeURIComponent(productoId)}`, { method: "DELETE" }, true);
-export const vaciarCarrito = () => peticion<Carrito>("/api/v1/carrito", { method: "DELETE" }, true);
+  conContador(peticion<Carrito>(`/api/v1/carrito/items/${encodeURIComponent(productoId)}`, { method: "DELETE" }, true));
+export const vaciarCarrito = () => conContador(peticion<Carrito>("/api/v1/carrito", { method: "DELETE" }, true));
+
+// ───── Inventario (comerciante titular: lectura y escritura; administrador: solo lectura) ─────
+
+export const listarInventario = (f: { puestoId?: string; pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<ExistenciasProducto>>(`/api/v1/inventario${consulta({ ...f })}`, {}, true);
+export const consultarInventario = (productoId: string) =>
+  peticion<ExistenciasProducto>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}`, {}, true);
+export const listarMovimientos = (productoId: string, f: { pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<MovimientoInventario>>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}/movimientos${consulta({ ...f })}`, {}, true);
+/** INGRESO y DEVOLUCION suman (> 0); AJUSTE acepta negativos y exige motivo. Cantidades en la unidad del producto, con hasta 3 decimales en kg y L. El servidor valida todo. */
+export const registrarMovimiento = (productoId: string, d: { tipo: TipoMovimientoManual; cantidad: number; motivo?: string }) =>
+  peticion<ExistenciasProducto>(`/api/v1/inventario/productos/${encodeURIComponent(productoId)}/movimientos`, json("POST", d), true);
+
+// ───── Pedidos (recojo en el puesto; pago presencial o, en PRUEBA, con Mercado Pago) ─────
+
+/**
+ * Confirma el carrito como pedido. `claveIdempotencia` se reutiliza en los reintentos: el servidor devuelve el mismo
+ * pedido y no reserva otra vez. `totalEsperado` es el total que vio el cliente: si un precio cambió, 409 y nada se crea.
+ */
+export const confirmarPedido = async (d: { claveIdempotencia: string; totalEsperado: string }) => {
+  const pedido = await peticion<Pedido>("/api/v1/pedidos", json("POST", d), true);
+  publicarCantidad(0); // el pedido consume el carrito
+  return pedido;
+};
+export const listarMisPedidos = (f: { pagina?: number; limite?: number } = {}) => peticion<Pagina<ResumenPedido>>(`/api/v1/pedidos${consulta({ ...f })}`, {}, true);
+export const obtenerPedido = (id: string) => peticion<Pedido>(`/api/v1/pedidos/${encodeURIComponent(id)}`, {}, true);
+export const cancelarPedido = (id: string) => peticion<Pedido>(`/api/v1/pedidos/${encodeURIComponent(id)}/cancelacion`, { method: "POST" }, true);
+
+// ───── Pagos en línea (Mercado Pago, solo PRUEBA). El estado lo fija el backend consultando a la pasarela. ─────
+
+export const disponibilidadPagos = () => peticion<DisponibilidadPagos>("/api/v1/pagos/disponibilidad");
+const rutaPago = (pedidoId: string) => `/api/v1/pedidos/${encodeURIComponent(pedidoId)}/pago-en-linea`;
+/** Crea (o reutiliza) el intento de pago y devuelve el enlace de Checkout Pro. */
+export const iniciarPagoEnLinea = (pedidoId: string) => peticion<{ pago: PagoEnLinea }>(rutaPago(pedidoId), { method: "POST" }, true);
+export const obtenerPagoEnLinea = (pedidoId: string) => peticion<{ pago: PagoEnLinea | null }>(rutaPago(pedidoId), {}, true);
+/** Al volver del checkout: el backend consulta a Mercado Pago (la URL de retorno no prueba nada). */
+export const verificarPagoEnLinea = (pedidoId: string) => peticion<{ pago: PagoEnLinea }>(`${rutaPago(pedidoId)}/verificacion`, { method: "POST" }, true);
+
+export const listarPedidosRecibidos = (f: { estado?: string; puestoId?: string; pagina?: number; limite?: number } = {}) =>
+  peticion<Pagina<SubpedidoRecibido>>(`/api/v1/subpedidos${consulta({ ...f })}`, {}, true);
+export const cambiarEstadoPedidoPuesto = (id: string, estado: EstadoSubpedido) =>
+  peticion<SubpedidoRecibido>(`/api/v1/subpedidos/${encodeURIComponent(id)}/estado`, json("PATCH", { estado }), true);

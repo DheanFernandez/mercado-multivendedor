@@ -21,36 +21,124 @@
 }
 
 /*
- * Sistema visual del mercado (spec 004, E4; CA-UI-01). Paleta del responsable:
- *   marca-600 #5F6F3E (primario) · marca-700 #4E5D33 (primario oscuro) · crema-100 #F7F5EF (fondo) · crema-300 #E7E2D8
- *   (borde suave) · tinta #1E1E1E · tinta-suave #6B6B6B (sobre blanco o crema) · promo #F3E7D6 / promo-rosa #F8E6D9.
- * Contraste comprobado (≥ 4,5:1): tinta/crema-100 15,3 · tinta-suave/blanco 5,3 y /crema-100 4,9 · blanco/marca-600 5,5 ·
- * marca-600/blanco 5,5 · terracota/promo 5,6. Sobre `promo`, el texto secundario usa `tinta-media` (tinta-suave no llega).
+ * Sistema visual del mercado (spec 004, E4; CA-UI-01). Estilo «verde menta» tomado de la referencia de diseño del
+ * responsable (2026-11-29): verde vivo para acciones, menta suave en cabeceras, tarjetas gris claro sin borde y esquinas
+ * muy redondeadas. Los nombres de las variables se conservan (`marca`, `crema`, `tinta`, `promo`) para no tocar los
+ * componentes:
+ *   marca-500 #4CC47C (verde de la referencia, rellenos y degradados) · marca-600 #34AD63 (botones; el blanco sobre él es
+ *   un icono o texto grande en negrita, ≥ 3:1) · marca-700 #23824A (texto verde: precios y enlaces, ≥ 4,5:1 sobre blanco y
+ *   sobre gris claro) · marca-200 #C2EFD3 (menta de cabeceras) · crema-100 #F3F4F4 (tarjetas) · crema-200 #E9EBEA (fichas
+ *   de imagen y categorías) · tinta #1C1F1D · tinta-suave #666C68 (≥ 4,5:1 sobre blanco y sobre crema-100).
  */
 @theme {
-  --color-marca-50: #f2f4ea;
-  --color-marca-100: #e4e9d3;
-  --color-marca-200: #cbd5ae;
-  --color-marca-300: #aebc85;
-  --color-marca-400: #8e9f60;
-  --color-marca-500: #74854a;
-  --color-marca-600: #5f6f3e;
-  --color-marca-700: #4e5d33;
-  --color-marca-800: #3e4a29;
-  --color-marca-900: #2e371f;
-  --color-crema-50: #fbfaf6;
-  --color-crema-100: #f7f5ef;
-  --color-crema-200: #f0ece2;
-  --color-crema-300: #e7e2d8;
-  --color-crema-400: #d6cfc1;
-  --color-tinta: #1e1e1e;
-  --color-tinta-media: #4f4b45;
-  --color-tinta-suave: #6b6b6b;
-  --color-promo: #f3e7d6;
-  --color-promo-rosa: #f8e6d9;
+  --color-marca-50: #effaf3;
+  --color-marca-100: #d9f4e3;
+  --color-marca-200: #c2efd3;
+  --color-marca-300: #93dcb0;
+  --color-marca-400: #6ccf94;
+  --color-marca-500: #4cc47c;
+  --color-marca-600: #34ad63;
+  --color-marca-700: #23824a;
+  --color-marca-800: #1d6a3d;
+  --color-marca-900: #174f2f;
+  --color-crema-50: #fafbfa;
+  --color-crema-100: #f3f4f4;
+  --color-crema-200: #e9ebea;
+  --color-crema-300: #dcdfdd;
+  --color-crema-400: #c8ccca;
+  --color-tinta: #1c1f1d;
+  --color-tinta-media: #444a46;
+  --color-tinta-suave: #666c68;
+  --color-promo: #e3f7ea;
+  --color-promo-rosa: #c2efd3;
   --color-terracota: #8a4a1f;
-  --shadow-tarjeta: 0 1px 2px rgb(30 30 30 / 0.04), 0 10px 28px -14px rgb(30 30 30 / 0.16);
-  --shadow-flotante: 0 10px 40px -12px rgb(30 30 30 / 0.28);
+  --shadow-tarjeta: 0 1px 2px rgb(28 31 29 / 0.03), 0 8px 24px -16px rgb(28 31 29 / 0.14);
+  --shadow-flotante: 0 12px 40px -12px rgb(28 31 29 / 0.26);
+
+  /* Movimiento (solo transform y opacity). Curva de salida suave para entradas y respuestas a acciones. */
+  --ease-salida: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-progreso-carrusel: progreso-carrusel 5500ms linear forwards;
+  --animate-aparecer: aparecer 320ms var(--ease-salida) both;
+  --animate-anillo: anillo 4500ms linear forwards;
+  --animate-notificar: notificar 520ms var(--ease-salida) both;
+  --animate-onda: onda 900ms var(--ease-salida) both;
+  --animate-confirmar: confirmar 420ms var(--ease-salida) both;
+
+  @keyframes progreso-carrusel {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  /* Notificación sobre el carrito: entra desde pequeña, rebasa un poco su tamaño y se asienta; la onda se expande y se desvanece. */
+  @keyframes notificar {
+    0% {
+      transform: scale(0.2);
+      opacity: 0;
+    }
+    55% {
+      transform: scale(1.3);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes onda {
+    from {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    to {
+      transform: scale(2.3);
+      opacity: 0;
+    }
+  }
+  @keyframes anillo {
+    from {
+      stroke-dashoffset: var(--largo);
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes aparecer {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes confirmar {
+    0% {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.12);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+
+/* Movimiento reducido: sin desplazamientos ni animaciones decorativas; los cambios de estado siguen siendo visibles. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Desplazamiento horizontal sin barra visible (categorías en móvil). */
@@ -65,4 +153,37 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/*
+ * Materiales translúcidos (barra inferior y cabecera): el contenido se desliza por debajo. Con transparencia reducida o
+ * contraste alto pasan a superficies sólidas con borde definido.
+ */
+@utility material-flotante {
+  background-color: rgb(255 255 255 / 0.78);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 12px 40px -12px rgb(28 31 29 / 0.26);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: #fff;
+    backdrop-filter: none;
+  }
+  @media (prefers-contrast: more) {
+    background-color: #fff;
+    backdrop-filter: none;
+    outline: 1px solid var(--color-tinta-suave);
+  }
+}
+
+@utility material-cabecera {
+  background-color: rgb(217 244 227 / 0.82);
+  backdrop-filter: blur(16px) saturate(160%);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-marca-100);
+    backdrop-filter: none;
+  }
+  @media (prefers-contrast: more) {
+    background-color: var(--color-marca-100);
+    backdrop-filter: none;
+    border-bottom: 1px solid var(--color-tinta-suave);
+  }
 }

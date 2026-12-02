@@ -18,11 +18,18 @@ describe('formatearCentimos', () => {
 });
 
 describe('cantidadDeItem', () => {
-  it('acepta enteros de 1 al máximo y rechaza el resto', () => {
-    expect(cantidadDeItem(1)).toBe(1);
-    expect(cantidadDeItem(MAX_CANTIDAD_ITEM)).toBe(MAX_CANTIDAD_ITEM);
-    for (const malo of [0, -1, 1.5, MAX_CANTIDAD_ITEM + 1, '2', null, undefined, NaN, Infinity]) {
-      expect(() => cantidadDeItem(malo)).toThrow(ErrorDeValidacion);
+  it('unidades indivisibles: enteros de 1 al máximo', () => {
+    expect(cantidadDeItem(1, 'UNIDAD')).toBe(1);
+    expect(cantidadDeItem(MAX_CANTIDAD_ITEM, 'MANOJO')).toBe(MAX_CANTIDAD_ITEM);
+    for (const malo of [0, -1, 1.5, 0.5, MAX_CANTIDAD_ITEM + 1, '2.5', null, undefined, NaN, Infinity, true]) {
+      expect(() => cantidadDeItem(malo, 'UNIDAD'), String(malo)).toThrow(ErrorDeValidacion);
+    }
+  });
+  it('kilogramo y litro admiten hasta 3 decimales (0.25, 0.5, 1, 1.75, 10.5)', () => {
+    for (const v of [0.25, 0.5, 1, 1.75, 10.5, 0.001]) expect(cantidadDeItem(v, 'KILOGRAMO')).toBe(v);
+    expect(cantidadDeItem(2.5, 'LITRO')).toBe(2.5);
+    for (const malo of [0, -0.5, 0.0001, 1.2345, 0.1 + 0.2, MAX_CANTIDAD_ITEM + 0.001]) {
+      expect(() => cantidadDeItem(malo, 'KILOGRAMO'), String(malo)).toThrow(ErrorDeValidacion);
     }
   });
 });

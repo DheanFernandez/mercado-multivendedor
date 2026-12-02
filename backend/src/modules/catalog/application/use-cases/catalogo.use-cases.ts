@@ -1,7 +1,7 @@
 import { ErrorDeValidacion, ErrorNoEncontrado } from '../../../../shared/domain/errors.js';
 import { Precio } from '../../../../shared/domain/precio.js';
 import { esUuid, paginar, type Pagina } from '../../../../shared/application/paginacion.js';
-import type { CatalogoRepository, OrdenCatalogo, ProductoCatalogo } from '../ports/catalogo.repository.js';
+import type { CatalogoDetallesRepository, CatalogoRepository, DisponibilidadPort, OfertaPublica, OfertasPort, OrdenCatalogo, ProductoCatalogo, ProductoCatalogoPublico } from '../ports/catalogo.repository.js';
 
 const ORDENES: OrdenCatalogo[] = ['recientes', 'precio_asc', 'precio_desc', 'nombre'];
 
@@ -12,6 +12,8 @@ export interface ConsultaCatalogo {
   precioMin?: unknown;
   precioMax?: unknown;
   orden?: string;
+  /** «true»: solo productos con promoción vigente. */
+  enOferta?: unknown;
   pagina?: number;
   limite?: number;
 }
@@ -40,6 +42,7 @@ export class ConsultarCatalogo {
       puestoId: c.puestoId,
       precioMinCentimos: min,
       precioMaxCentimos: max,
+      soloOfertas: c.enOferta === true || c.enOferta === 'true' || c.enOferta === '1',
       orden,
       limite,
       desplazamiento,
@@ -63,5 +66,64 @@ export class ObtenerDetalleCatalogo {
     const producto = await this.catalogo.detalle(id);
     if (!producto) throw new CatalogoProductoNoEncontradoError();
     return producto;
+  }
+}
+
+/**
+ * Spec 004, E6-B: añade `disponible` (hay al menos una unidad disponible según Inventario) a los productos del catálogo
+ * público. Nunca expone cantidades. Si la consulta falla, devuelve los productos sin el campo: no se inventa un valor.
+ */
+export class AgregarDisponibilidad {
+  constructor(private readonly disponibilidad: DisponibilidadPort) {}
+
+  async ejecutar(productos: ProductoCatalogo[]): Promise<ProductoCatalogoPublico[]> {
+    if (productos.length === 0) return [];
+    let unidades: Map<string, number>;
+    try {
+      unidades = await this.disponibilidad.disponibles(productos.map((p) => p.id));
+    } catch {
+      return productos;
+    }
+    return productos.map((p) => ({ ...p, disponible: (unidades.get(p.id) ?? 0) > 0 }));
+  }
+}
+
+/**
+ * Añade la promoción vigente (precio de oferta, regalo o descuento en otro producto) a los productos públicos. Si la consulta
+ * falla, devuelve los productos sin el campo: nunca se inventa una oferta.
+ */
+export class AgregarOfertas {
+  constructor(private readonly ofertas: OfertasPort) {}
+
+  async ejecutar<T extends ProductoCatalogo>(productos: T[]): Promise<(T & { oferta?: OfertaPublica })[]> {
+    if (productos.length === 0) return [];
+    try {
+      const mapa = await this.ofertas.vigentesDe(productos.map((p) => ({ id: p.id, precioCentimos: Precio.desde(p.precio).centimos })));
+      return productos.map((p) => (mapa.has(p.id) ? { ...p, oferta: mapa.get(p.id)! } : p));
+    } catch {
+      return productos;
+    }
+  }
+}
+
+/** Máximo de identificadores distintos por consulta en lote (igual al máximo de productos de un carrito). */
+export const MAX_IDS_DETALLES = 50;
+
+/**
+ * RF19 en lote (API pública del módulo para Carrito): devuelve, por identificador, los productos que el catálogo expone entre
+ * los pedidos; los no publicados o de puestos o categorías inactivos, y los inexistentes, simplemente no aparecen.
+ * Una sola llamada al repositorio, y por la transacción activa si el llamador está en una unidad de trabajo.
+ */
+export class ObtenerDetallesCatalogo {
+  constructor(private readonly catalogo: CatalogoDetallesRepository) {}
+
+  async ejecutar(ids: unknown): Promise<Map<string, ProductoCatalogo>> {
+    if (!Array.isArray(ids)) throw new ErrorDeValidacion('Los productos deben indicarse como una lista.');
+    const unicos = [...new Set<unknown>(ids)];
+    if (!unicos.every((i): i is string => esUuid(i))) throw new ErrorDeValidacion('Algún producto no es válido.');
+    if (unicos.length > MAX_IDS_DETALLES) throw new ErrorDeValidacion(`Se admiten como máximo ${MAX_IDS_DETALLES} productos distintos por consulta.`);
+    if (unicos.length === 0) return new Map();
+    const filas = await this.catalogo.detalles(unicos);
+    return new Map(filas.map((p) => [p.id, p]));
   }
 }

@@ -64,7 +64,7 @@ describe('Carrito · autorización y entrada', () => {
   it('valida el identificador y la cantidad antes de tocar nada', async () => {
     await expect(agregar.ejecutar(CLIENTE, { productoId: 'no-es-uuid', cantidad: 1 })).rejects.toThrow(ErrorDeValidacion);
     await expect(agregar.ejecutar(CLIENTE, { productoId: MANGO, cantidad: 0 })).rejects.toThrow(ErrorDeValidacion);
-    await expect(agregar.ejecutar(CLIENTE, { productoId: MANGO, cantidad: 1.5 })).rejects.toThrow(ErrorDeValidacion);
+    await expect(agregar.ejecutar(CLIENTE, { productoId: MANGO, cantidad: 1.0005 })).rejects.toThrow(ErrorDeValidacion);
     expect((await consultar.ejecutar(CLIENTE)).totalProductos).toBe(0);
   });
 });

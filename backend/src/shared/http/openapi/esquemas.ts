@@ -14,6 +14,7 @@ const nulable = (s: SchemaObject): SchemaObject => ({ ...s, nullable: true });
 const ROLES = ['CLIENTE', 'COMERCIANTE', 'TRABAJADOR_PUESTO', 'ADMINISTRADOR'];
 const UNIDADES = ['UNIDAD', 'KILOGRAMO', 'GRAMO', 'LITRO', 'DOCENA', 'MANOJO', 'PAQUETE'];
 const ESTADOS_PRODUCTO = ['BORRADOR', 'PUBLICADO', 'DESACTIVADO'];
+const ESTADOS_SUBPEDIDO = ['ESPERANDO_PAGO', 'PAGO_APROBADO', 'EN_PREPARACION', 'LISTO_PARA_RETIRO', 'ENTREGADO', 'EXPIRADO', 'CANCELADO'];
 
 /** Envoltorio de las listas paginadas por página (`pagina`/`limite`). */
 const paginado = (item: string): SchemaObject => ({
@@ -82,6 +83,12 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
       creadoEn: fecha,
     },
   },
+  AsignacionTrabajador: {
+    type: 'object',
+    description: 'Usuario TRABAJADOR_PUESTO asignado a un puesto: consulta productos e inventario del puesto y registra movimientos de stock. No crea productos, ni cambia precios, fotografías o publicación.',
+    required: ['puestoId', 'usuarioId', 'asignadoPorId', 'creadoEn'],
+    properties: { puestoId: uuid, usuarioId: uuid, asignadoPorId: { ...uuid, description: 'Administrador que hizo la asignación.' }, creadoEn: fecha },
+  },
   PuestoPublico: {
     type: 'object',
     description: 'Vista pública de un puesto operativo (para filtrar el catálogo).',
@@ -96,8 +103,14 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
 
   ImagenProducto: {
     type: 'object',
-    required: ['id', 'url', 'textoAlternativo', 'orden'],
-    properties: { id: uuid, url: nulable({ type: 'string', format: 'uri', description: 'URL pública, o null si el almacenamiento no está configurado.' }), textoAlternativo: nulable({ type: 'string' }), orden: { type: 'integer', minimum: 0 } },
+    required: ['id', 'url', 'textoAlternativo', 'orden', 'procedencia'],
+    properties: {
+      id: uuid,
+      url: nulable({ type: 'string', format: 'uri', description: 'URL pública, o null si el almacenamiento no está configurado.' }),
+      textoAlternativo: nulable({ type: 'string' }),
+      orden: { type: 'integer', minimum: 0 },
+      procedencia: nulable({ type: 'string', enum: ['PROPIA', 'AUTORIZADA', 'ILUSTRATIVA'], description: 'Declarada al subirla (spec 007, CA-UI-13); null en imágenes anteriores a este registro o ilustrativas de la demostración.' }),
+    },
   },
   Producto: {
     type: 'object',
@@ -135,18 +148,73 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
         items: {
           type: 'object',
           required: ['url', 'textoAlternativo', 'orden'],
-          properties: { url: nulable({ type: 'string', format: 'uri' }), textoAlternativo: nulable({ type: 'string' }), orden: { type: 'integer' } },
+          properties: { url: nulable({ type: 'string', format: 'uri' }), textoAlternativo: nulable({ type: 'string' }), orden: { type: 'integer' }, ilustrativa: { type: 'boolean', description: 'true si es una imagen ilustrativa o generada con IA (no una fotografía real del producto).' } },
         },
       },
+      disponible: {
+        type: 'boolean',
+        description:
+          'Spec 004, E6-B: true si hay al menos una unidad disponible (stock físico − reservado > 0). Nunca se exponen cantidades. Opcional: falta si no se pudo consultar el inventario.',
+      },
+      oferta: { ...ref('OfertaPublica'), description: 'Promoción vigente del producto (precio de oferta, regalo o descuento en otro producto). Falta si no tiene.' },
+    },
+  },
+  OfertaPublica: {
+    type: 'object',
+    required: ['tipo', 'vigenteHasta'],
+    description: 'PRECIO_OFERTA: precio rebajado. REGALO: al comprar `compraMinima` se entrega `cantidadRegalo` del producto `beneficio`. DESCUENTO_OTRO: al comprar `compraMinima`, `beneficio` lleva `porcentajeDescuento` %.',
+    properties: {
+      tipo: { type: 'string', enum: ['PRECIO_OFERTA', 'REGALO', 'DESCUENTO_OTRO'] },
+      precioOferta: importe,
+      porcentajeAhorro: { type: 'integer', minimum: 1, maximum: 99, description: 'Ahorro del precio de oferta respecto del precio actual.' },
+      compraMinima: { type: 'number', multipleOf: 0.001 },
+      cantidadRegalo: { type: 'number', multipleOf: 0.001 },
+      porcentajeDescuento: { type: 'integer', minimum: 1, maximum: 90 },
+      beneficio: { type: 'object', required: ['productoId', 'nombre', 'unidadVenta'], properties: { productoId: uuid, nombre: { type: 'string' }, unidadVenta: { type: 'string', enum: UNIDADES } } },
+      vigenteHasta: nulable(fecha),
+    },
+  },
+  Promocion: {
+    type: 'object',
+    description: 'Promoción de un producto, tal como la ve su comerciante.',
+    required: ['id', 'productoId', 'productoNombre', 'tipo', 'precioOferta', 'compraMinima', 'productoBeneficio', 'cantidadRegalo', 'porcentajeDescuento', 'vigenteHasta', 'activa', 'vigente', 'actualizadoEn'],
+    properties: {
+      id: uuid,
+      productoId: uuid,
+      productoNombre: { type: 'string' },
+      tipo: { type: 'string', enum: ['PRECIO_OFERTA', 'REGALO', 'DESCUENTO_OTRO'] },
+      precioOferta: nulable(importe),
+      compraMinima: nulable({ type: 'number', multipleOf: 0.001 }),
+      productoBeneficio: nulable({ type: 'object', required: ['id', 'nombre', 'unidadVenta'], properties: { id: uuid, nombre: { type: 'string' }, unidadVenta: { type: 'string', enum: UNIDADES } } }),
+      cantidadRegalo: nulable({ type: 'number', multipleOf: 0.001 }),
+      porcentajeDescuento: nulable({ type: 'integer', minimum: 1, maximum: 90 }),
+      vigenteHasta: nulable(fecha),
+      activa: { type: 'boolean' },
+      vigente: { type: 'boolean', description: 'Activa y sin vencer hoy.' },
+      actualizadoEn: fecha,
     },
   },
   PaginaProductos: paginado('Producto'),
   PaginaCatalogo: paginado('ProductoCatalogo'),
 
+  Salud: {
+    type: 'object',
+    description: 'Estado del servicio (GET /api/v1/salud).',
+    required: ['estado', 'baseDatos', 'latenciaMs'],
+    properties: { estado: { type: 'string', enum: ['ok'] }, baseDatos: { type: 'string', enum: ['ok'] }, latenciaMs: { type: 'integer', minimum: 0 } },
+  },
+
   Existencias: {
     type: 'object',
     required: ['productoId', 'puestoId', 'stockFisico', 'stockReservado', 'stockDisponible'],
-    properties: { productoId: uuid, puestoId: uuid, stockFisico: { type: 'integer' }, stockReservado: { type: 'integer' }, stockDisponible: { type: 'integer', description: 'Físico menos reservado.' } },
+    properties: {
+      productoId: uuid,
+      puestoId: uuid,
+      unidadVenta: { type: 'string', enum: UNIDADES, description: 'Unidad en la que se expresan las cantidades (solo en la consulta de un producto).' },
+      stockFisico: { type: 'number', multipleOf: 0.001, description: 'Cantidad exacta con hasta 3 decimales (kg, L); las unidades indivisibles son enteras.' },
+      stockReservado: { type: 'number', multipleOf: 0.001 },
+      stockDisponible: { type: 'number', multipleOf: 0.001, description: 'Físico menos reservado.' },
+    },
   },
   MovimientoInventario: {
     type: 'object',
@@ -154,10 +222,10 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
     properties: {
       id: uuid,
       tipo: { type: 'string', enum: ['INGRESO', 'DEVOLUCION', 'AJUSTE', 'VENTA', 'RESERVA', 'LIBERACION'] },
-      variacionFisica: { type: 'integer' },
-      variacionReservada: { type: 'integer' },
-      stockFisicoDespues: { type: 'integer' },
-      stockReservadoDespues: { type: 'integer' },
+      variacionFisica: { type: 'number', multipleOf: 0.001 },
+      variacionReservada: { type: 'number', multipleOf: 0.001 },
+      stockFisicoDespues: { type: 'number', multipleOf: 0.001 },
+      stockReservadoDespues: { type: 'number', multipleOf: 0.001 },
       motivo: nulable({ type: 'string' }),
       actorId: nulable(uuid),
       referencia: nulable({ type: 'string' }),
@@ -169,17 +237,20 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
 
   LineaCarrito: {
     type: 'object',
-    required: ['productoId', 'nombre', 'unidadVenta', 'presentacion', 'cantidad', 'precioUnitario', 'subtotal', 'estado', 'disponible'],
+    required: ['productoId', 'nombre', 'unidadVenta', 'presentacion', 'cantidad', 'precioUnitario', 'subtotal', 'precioLista', 'promocion', 'esRegalo', 'estado', 'disponible'],
     properties: {
       productoId: uuid,
       nombre: nulable({ type: 'string' }),
       unidadVenta: nulable({ type: 'string' }),
       presentacion: nulable({ type: 'string' }),
-      cantidad: { type: 'integer', minimum: 1 },
+      cantidad: { type: 'number', minimum: 0.001, multipleOf: 0.001, description: 'Hasta 3 decimales en kg y L; entera en las demás unidades.' },
       precioUnitario: nulable(importe),
       subtotal: nulable(importe),
+      precioLista: nulable({ ...importe, description: 'Precio por unidad antes de la promoción (se muestra tachado). null si no hay promoción.' }),
+      promocion: nulable({ type: 'string', description: 'Promoción aplicada («Oferta», «Regalo por tu compra de …», «20 % de descuento por tu compra de …»).' }),
+      esRegalo: { type: 'boolean', description: 'Producto entregado sin costo por una promoción: no suma al total ni se edita.' },
       estado: { type: 'string', enum: ['OK', 'NO_DISPONIBLE', 'STOCK_INSUFICIENTE'], description: 'Solo las líneas `OK` suman al subtotal y al total.' },
-      disponible: { type: 'integer', minimum: 0, description: 'Unidades disponibles hoy.' },
+      disponible: { type: 'number', minimum: 0, multipleOf: 0.001, description: 'Cantidad disponible hoy, en la unidad de venta.' },
     },
   },
   GrupoPuesto: {
@@ -199,4 +270,95 @@ export const ESQUEMAS: Record<string, SchemaObject> = {
   },
 
   Saludo: { type: 'string', example: 'Hello World!', description: 'Texto de la plantilla de NestJS; no forma parte del dominio.' },
+  // ── Pedidos (spec 003 + checkout mínimo de recojo con pago presencial, 2026-11-30) ──
+  LineaPedido: {
+    type: 'object',
+    description: 'Precio y unidad acordados al confirmar: no cambian aunque luego cambie el producto.',
+    required: ['productoId', 'nombre', 'unidadVenta', 'presentacion', 'cantidad', 'precioUnitario', 'subtotal', 'precioLista', 'promocion', 'regalo'],
+    properties: {
+      productoId: uuid,
+      nombre: { type: 'string' },
+      unidadVenta: { type: 'string', enum: UNIDADES },
+      presentacion: nulable({ type: 'string' }),
+      cantidad: { type: 'number', minimum: 0.001, maximum: 10000, multipleOf: 0.001 },
+      precioUnitario: importe,
+      subtotal: importe,
+      precioLista: nulable({ ...importe, description: 'Precio de lista antes de la promoción (instantánea). null si no hubo.' }),
+      promocion: nulable({ type: 'string' }),
+      regalo: { type: 'boolean', description: 'Línea entregada sin costo como parte de una promoción (precio 0).' },
+    },
+  },
+  EntradaHistorialSubpedido: {
+    type: 'object',
+    required: ['estadoAnterior', 'estadoNuevo', 'origen', 'creadoEn'],
+    properties: { estadoAnterior: nulable({ type: 'string', enum: ESTADOS_SUBPEDIDO }), estadoNuevo: { type: 'string', enum: ESTADOS_SUBPEDIDO }, origen: { type: 'string', example: 'PUESTO' }, creadoEn: fecha },
+  },
+  Subpedido: {
+    type: 'object',
+    description:
+      'Parte del pedido de un puesto. `pago`: COBRADO_EN_PUESTO solo cuando el puesto registró la entrega; PAGADO_EN_LINEA cuando Mercado Pago confirmó el cobro (consultando su API); REEMBOLSO_EN_LINEA si después se canceló o venció (se devuelve su subtotal).',
+    required: ['id', 'puesto', 'estado', 'pago', 'subtotal', 'lineas', 'historial'],
+    properties: {
+      id: uuid,
+      puesto: { type: 'object', required: ['id', 'codigo', 'nombre'], properties: { id: uuid, codigo: { type: 'string' }, nombre: { type: 'string' } } },
+      estado: { type: 'string', enum: ESTADOS_SUBPEDIDO },
+      pago: { type: 'string', enum: ['PENDIENTE_EN_PUESTO', 'COBRADO_EN_PUESTO', 'SIN_COBRO', 'PAGADO_EN_LINEA', 'REEMBOLSO_EN_LINEA'] },
+      subtotal: importe,
+      lineas: { type: 'array', items: ref('LineaPedido') },
+      historial: { type: 'array', items: ref('EntradaHistorialSubpedido') },
+    },
+  },
+  Pedido: {
+    type: 'object',
+    description: 'Pedido confirmado: registra la compra a recoger en cada puesto; el pago es presencial (pendiente hasta la entrega) salvo que se haya aprobado un pago en línea.',
+    required: ['id', 'codigo', 'creadoEn', 'recogerAntesDe', 'estadoGeneral', 'modalidad', 'metodoPago', 'total', 'subpedidos'],
+    properties: {
+      id: uuid,
+      codigo: { type: 'string', pattern: '^PED-[0-9A-HJKMNP-TV-Z]{8}$', example: 'PED-7K3M9QX2' },
+      creadoEn: fecha,
+      recogerAntesDe: { ...fecha, description: 'Fin de la reserva del stock: después el pedido expira.' },
+      estadoGeneral: { type: 'string', enum: [...ESTADOS_SUBPEDIDO, 'MIXTO'] },
+      modalidad: { type: 'string', enum: ['RECOJO_EN_PUESTO'] },
+      metodoPago: { type: 'string', enum: ['PRESENCIAL_AL_RECOGER', 'MERCADO_PAGO'], description: 'MERCADO_PAGO solo cuando el pago en línea fue aprobado.' },
+      total: importe,
+      subpedidos: { type: 'array', items: ref('Subpedido') },
+    },
+  },
+  ResumenPedido: {
+    type: 'object',
+    required: ['id', 'codigo', 'creadoEn', 'estadoGeneral', 'total', 'puestos'],
+    properties: { id: uuid, codigo: { type: 'string' }, creadoEn: fecha, estadoGeneral: { type: 'string', enum: [...ESTADOS_SUBPEDIDO, 'MIXTO'] }, total: importe, puestos: { type: 'integer', minimum: 1 } },
+  },
+  SubpedidoRecibido: {
+    type: 'object',
+    description: 'Lo que ve el puesto: solo su parte, identificada por el código del pedido (sin datos personales del cliente).',
+    allOf: [ref('Subpedido')],
+    properties: {
+      pedido: {
+        type: 'object',
+        required: ['id', 'codigo', 'creadoEn', 'recogerAntesDe', 'modalidad', 'metodoPago'],
+        properties: { id: uuid, codigo: { type: 'string' }, creadoEn: fecha, recogerAntesDe: fecha, modalidad: { type: 'string' }, metodoPago: { type: 'string' } },
+      },
+    },
+  },
+  PagoEnLinea: {
+    type: 'object',
+    description: 'Intento de pago con Mercado Pago. `entorno` PRUEBA: dinero simulado (credenciales de prueba), nunca un cobro real.',
+    required: ['id', 'pedidoId', 'estado', 'entorno', 'monto', 'moneda', 'montoReembolsado', 'venceEn', 'actualizadoEn'],
+    properties: {
+      id: { ...uuid, description: 'También es la referencia externa enviada a Mercado Pago.' },
+      pedidoId: uuid,
+      estado: { type: 'string', enum: ['PENDIENTE', 'EN_PROCESO', 'APROBADO', 'RECHAZADO', 'EXPIRADO', 'CANCELADO', 'REEMBOLSADO'] },
+      entorno: { type: 'string', enum: ['PRUEBA', 'PRODUCCION'] },
+      monto: importe,
+      moneda: { type: 'string', enum: ['PEN'] },
+      montoReembolsado: importe,
+      urlCheckout: nulable({ type: 'string', format: 'uri', description: 'Enlace de Checkout Pro mientras se puede pagar.' }),
+      venceEn: fecha,
+      actualizadoEn: fecha,
+    },
+  },
+  RespuestaPagoEnLinea: { type: 'object', required: ['pago'], properties: { pago: { allOf: [ref('PagoEnLinea')], nullable: true } } },
+  PaginaPedidos: paginado('ResumenPedido'),
+  PaginaSubpedidos: paginado('SubpedidoRecibido'),
 };

@@ -46,7 +46,7 @@ export const vistaProducto = (p: Producto, urlPublica: (ruta: string) => string 
   unidadVenta: p.unidadVenta,
   presentacion: p.presentacion,
   estado: p.estado,
-  imagenes: p.imagenes.map((i) => ({ id: i.id, url: urlPublica(i.ruta), textoAlternativo: i.textoAlternativo, orden: i.orden })),
+  imagenes: p.imagenes.map((i) => ({ id: i.id, url: urlPublica(i.ruta), textoAlternativo: i.textoAlternativo, orden: i.orden, procedencia: i.procedencia?.tipo ?? null })),
   creadoEn: p.creadoEn,
 });
 
@@ -122,10 +122,23 @@ export class ProductosController {
   async subir(
     @Param('id', new ParseUUIDPipe()) id: string,
     @UploadedFile() archivo: ArchivoSubido | undefined,
-    @Body() c: { textoAlternativo?: string },
+    @Body() c: { textoAlternativo?: string; procedencia?: string; detalleProcedencia?: string; confirmacion?: string },
     @ActorRequerido() actor: Actor,
   ) {
-    return this.v(await this.subirImagen.ejecutar(id, { contenido: archivo?.buffer as Buffer, tipoMime: archivo?.mimetype as string, textoAlternativo: c?.textoAlternativo }, actor));
+    return this.v(
+      await this.subirImagen.ejecutar(
+        id,
+        {
+          contenido: archivo?.buffer as Buffer,
+          tipoMime: archivo?.mimetype as string,
+          textoAlternativo: c?.textoAlternativo,
+          procedencia: c?.procedencia,
+          detalleProcedencia: c?.detalleProcedencia,
+          confirmacion: c?.confirmacion,
+        },
+        actor,
+      ),
+    );
   }
 
   @Delete(':id/imagenes/:imagenId')

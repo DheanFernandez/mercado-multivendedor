@@ -10,7 +10,7 @@ import { AppModule } from '../src/app.module.js';
 import { VERIFICADOR_TOKEN, type VerificadorToken } from '../src/modules/auth/application/ports/ports.js';
 import type { CatalogoRepository, ProductoCatalogo } from '../src/modules/catalog/application/ports/catalogo.repository.js';
 import { CATALOGO_REPOSITORY } from '../src/modules/catalog/application/ports/catalogo.repository.js';
-import { COMERCIANTE_REPOSITORY, PUESTO_REPOSITORY } from '../src/modules/merchants/application/ports/ports.js';
+import { ASIGNACION_TRABAJADOR_REPOSITORY, COMERCIANTE_REPOSITORY, PUESTO_REPOSITORY } from '../src/modules/merchants/application/ports/ports.js';
 import { Comerciante } from '../src/modules/merchants/domain/comerciante.entity.js';
 import { Puesto } from '../src/modules/merchants/domain/puesto.entity.js';
 import { CATEGORIA_REPOSITORY, PRODUCTO_REPOSITORY } from '../src/modules/products/application/ports/ports.js';
@@ -23,6 +23,7 @@ import { ALMACEN_ARCHIVOS } from '../src/shared/application/ports/almacen-archiv
 import { ErrorNoAutenticado } from '../src/shared/domain/errors.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
 import { AlmacenEnMemoria } from '../src/modules/products/application/use-cases/test-doubles.js';
+import { AsignacionesEnMemoria } from '../src/modules/merchants/application/use-cases/test-doubles.js';
 
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const AUTH = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -98,6 +99,7 @@ describe('Productos, categorías y catálogo (HTTP)', () => {
         async buscarPorUsuarioId(u: string) { return [...comerciantes.values()].find((c) => c.usuarioId === u) ?? null; },
         async guardar() {}, async listar() { return [...comerciantes.values()]; },
       })
+      .overrideProvider(ASIGNACION_TRABAJADOR_REPOSITORY).useValue(new AsignacionesEnMemoria())
       .overrideProvider(PUESTO_REPOSITORY).useValue({
         async buscarPorId(id: string) { return puestos.get(id) ?? null; },
         async listar({ comercianteId }: { comercianteId?: string }) { return [...puestos.values()].filter((p) => !comercianteId || p.comercianteId === comercianteId); },
@@ -224,9 +226,22 @@ describe('Productos, categorías y catálogo (HTTP)', () => {
 
   describe('imágenes', () => {
     it('el titular sube una imagen válida y se expone su URL pública', async () => {
-      const r = await http().post(`/api/v1/productos/${productoAna}/imagenes`).set(tok(ANA)).field('textoAlternativo', 'Papas').attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(201);
+      // Sin declarar la procedencia (spec 007, CA-UI-13) no se acepta la foto.
+      await http().post(`/api/v1/productos/${productoAna}/imagenes`).set(tok(ANA)).attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(400);
+      const r = await http()
+        .post(`/api/v1/productos/${productoAna}/imagenes`)
+        .set(tok(ANA))
+        .field('textoAlternativo', 'Papas')
+        .field('procedencia', 'PROPIA')
+        .field('confirmacion', 'true')
+        .attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' })
+        .expect(201);
       expect(r.body.imagenes).toHaveLength(1);
       expect(r.body.imagenes[0].url).toMatch(/^https:\/\/almacen\.test\/.+\.png$/);
+      expect(r.body.imagenes[0].procedencia).toBe('PROPIA');
+      // La huella y quién declaró quedan en la base, no en la respuesta.
+      expect(r.body.imagenes[0]).not.toHaveProperty('sha256');
+      expect(productos.datos.get(productoAna)!.imagenes[0].procedencia).toMatchObject({ tipo: 'PROPIA', bytes: PNG.length });
     });
 
     it('rechaza archivos falsos, tipos no permitidos, ausencia de archivo y tamaño excesivo', async () => {
@@ -238,7 +253,7 @@ describe('Productos, categorías y catálogo (HTTP)', () => {
     });
 
     it('un comerciante ajeno no sube ni elimina imágenes', async () => {
-      await http().post(`/api/v1/productos/${productoAna}/imagenes`).set(tok(BETO)).attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(403);
+      await http().post(`/api/v1/productos/${productoAna}/imagenes`).set(tok(BETO)).field('procedencia', 'PROPIA').field('confirmacion', 'true').attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(403);
       const id = productos.datos.get(productoAna)!.imagenes[0].id;
       await http().delete(`/api/v1/productos/${productoAna}/imagenes/${id}`).set(tok(BETO)).expect(403);
       await http().delete(`/api/v1/productos/${productoAna}/imagenes/${uid(404)}`).set(tok(ANA)).expect(404);
