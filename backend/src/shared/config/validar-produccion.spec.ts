@@ -31,15 +31,30 @@ describe('problemasConfiguracionProduccion', () => {
     expect(p).toHaveLength(2);
   });
 
-  it('exige TLS hacia la base remota: sin sslmode la conexión viajaría sin cifrar', () => {
-    const sinTls = 'postgresql://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres';
-    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls }).join(' ')).toMatch(/DATABASE_URL debe exigir TLS/);
-    // verify-full sin el certificado raíz no conecta (la cadena de Supabase no está en el almacén de Node) y require sin libpq tampoco
-    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=verify-full' }).join(' ')).toMatch(/TLS/);
-    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=require' }).join(' ')).toMatch(/TLS/);
-    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=disable&uselibpqcompat=true' }).join(' ')).toMatch(/TLS/);
-    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: sinTls + '?sslmode=require&uselibpqcompat=true' })).toEqual([]);
-    expect(problemasConfiguracionProduccion(PROD)).toEqual([]);
+  it('exige TLS con certificado VERIFICADO hacia la base remota (nunca cifrado sin verificar)', () => {
+    const base = 'postgresql://u:p@aws-0-sa-east-1.pooler.supabase.com:6543/postgres';
+    const rechaza = (q: string) => expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: base + q }).join(' ')).toMatch(/DATABASE_URL debe verificar el certificado/);
+    rechaza('');                                                       // sin TLS: viaja en claro
+    rechaza('?sslmode=require');                                       // cifra sin verificar
+    rechaza('?sslmode=verify-ca&sslrootcert=certs/supabase-root-2021-ca.crt');
+    rechaza('?sslmode=verify-full');                                   // sin CA: no valida la cadena
+    rechaza('?sslmode=require&uselibpqcompat=true');                   // libpq: require no verifica
+    rechaza('?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt&uselibpqcompat=true');
+    rechaza('?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt&sslaccept=accept_invalid_certs');
+    rechaza('?sslmode=disable');
+    expect(problemasConfiguracionProduccion({ ...PROD, DATABASE_URL: base + '?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt' })).toEqual([]);
+  });
+
+  it('la CA incluida en el repositorio es la raíz de Supabase (huella comprobada el 2026-12-02)', () => {
+    const { readFileSync, existsSync } = require('node:fs');
+    const { join } = require('node:path');
+    const { X509Certificate } = require('node:crypto');
+    const ruta = join(process.cwd(), 'certs', 'supabase-root-2021-ca.crt');
+    expect(existsSync(ruta)).toBe(true);
+    const cert = new X509Certificate(readFileSync(ruta));
+    expect(cert.subject).toMatch(/CN=Supabase Root 2021 CA/);
+    expect(cert.ca).toBe(true);
+    expect(cert.fingerprint256).toBe('80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
   });
 
   it('exige las variables de pedidos: plazo de reserva y expiración periódica válidos', () => {

@@ -6,9 +6,8 @@
  * - `FRONTEND_URL` debe ser https (CORS restringido a ese único origen).
  * - `DATABASE_URL` debe existir y no apuntar a la base local de desarrollo o de pruebas.
  * - `PEDIDOS_RESERVA_MINUTOS` y `PEDIDOS_EXPIRACION_SEGUNDOS` deben ser válidas (pedidos y su expiración).
- * - `DATABASE_URL` remota debe exigir TLS: el pooler de Supabase ACEPTA conexiones sin cifrar y node-pg no cifra si la URL no lo pide
- *   (verificado 2026-12-02). Se admite `sslmode=verify-full` con `sslrootcert` (recomendado: backend/certs/) o `sslmode=require|verify-*`
- *   con `uselibpqcompat=true` (cifra sin verificar el certificado).
+ * - `DATABASE_URL` remota debe verificar el certificado del servidor: solo se admite `sslmode=verify-full` con `sslrootcert`.
+ *   Quedan rechazados `sslmode` más débiles, `uselibpqcompat` (en pg 8 hace que `require` no verifique) y `sslaccept=accept_invalid_certs`.
  * - Mercado Pago (2026-12-02): `MERCADOPAGO_ENTORNO=produccion` no está autorizado; `prueba` (dinero simulado) solo con
  *   `MERCADOPAGO_PRUEBA_EN_PRODUCCION=si`, para que un despliegue público nunca ofrezca pagos de prueba por descuido.
  * Devuelve la lista de problemas (vacía si todo está bien); `main.ts` aborta si hay alguno.
@@ -41,12 +40,12 @@ export function problemasConfiguracionProduccion(env: Record<string, string | un
   else if (mp !== '' && (env['MERCADOPAGO_PRUEBA_EN_PRODUCCION'] ?? '').trim() !== 'si') problemas.push('MERCADOPAGO_ENTORNO=prueba en producción exige MERCADOPAGO_PRUEBA_EN_PRODUCCION=si (los pagos serían simulados).');
   const db = url('DATABASE_URL');
   if (!db || esLocal(db) || /mercado_(dev|test)$/.test(db.pathname)) problemas.push('DATABASE_URL debe apuntar a la base de producción (no a mercado_dev ni mercado_test locales).');
-  // TLS hacia la base remota: sin sslmode, node-pg conecta en claro (contraseña y datos viajan sin cifrar por Internet).
+  // TLS hacia la base remota: sin cifrado o sin verificación del certificado, la contraseña y los datos viajan expuestos.
   if (db && !esLocal(db)) {
     const modo = db.searchParams.get('sslmode') ?? '';
-    const verificado = modo === 'verify-full' && (db.searchParams.get('sslrootcert') ?? '') !== '';
-    const libpq = db.searchParams.get('uselibpqcompat') === 'true' && ['require', 'verify-ca', 'verify-full'].includes(modo);
-    if (!verificado && !libpq) problemas.push('DATABASE_URL debe exigir TLS: añada sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt (o, como mínimo, sslmode=require&uselibpqcompat=true). Sin ello la conexión a la base viaja sin cifrar.');
+    const verificado = modo === 'verify-full' && (db.searchParams.get('sslrootcert') ?? '').trim() !== '';
+    const debil = db.searchParams.has('uselibpqcompat') || (db.searchParams.get('sslaccept') ?? '').toLowerCase() === 'accept_invalid_certs';
+    if (!verificado || debil) problemas.push('DATABASE_URL debe verificar el certificado de Supabase: use sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt, sin uselibpqcompat ni sslaccept=accept_invalid_certs.');
   }
   return problemas;
 }
