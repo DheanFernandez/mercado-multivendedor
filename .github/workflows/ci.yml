@@ -78,7 +78,7 @@ jobs:
       # Caché de los binarios de Prisma: el postinstall de @prisma/engines los descarga de internet y, si la red se corta,
       # antes el paso colgaba 30 minutos. Con la caché, una descarga ya hecha no se repite en cada ejecución.
       - name: Caché de motores de Prisma
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/prisma
           key: prisma-engines-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
