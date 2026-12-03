@@ -63,7 +63,9 @@ describe('Documento OpenAPI (spec 005)', () => {
     const contenido = (subida.requestBody as { content: Record<string, { schema: { required?: string[]; properties: Record<string, { type: string; format?: string }> } }> }).content;
     expect(Object.keys(contenido)).toEqual(['multipart/form-data']);
     expect(contenido['multipart/form-data']?.schema.properties['archivo']).toMatchObject({ type: 'string', format: 'binary' });
-    expect(contenido['multipart/form-data']?.schema.required).toEqual(['archivo', 'procedencia', 'confirmacion']); // spec 007, CA-UI-13
+    // La declaración de procedencia es opcional: solo el archivo es obligatorio.
+    expect(contenido['multipart/form-data']?.schema.required).toEqual(['archivo']);
+    expect(Object.keys(contenido['multipart/form-data']!.schema.properties)).toEqual(expect.arrayContaining(['procedencia', 'detalleProcedencia', 'confirmacion']));
   });
 
   it('CA-OAS-07 · toda operación declara su éxito real; las protegidas 401, 403 y 503; las que tienen identificador, 404', () => {

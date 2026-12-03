@@ -136,20 +136,21 @@ export const actualizarProducto = (id: string, d: Partial<Omit<DatosProducto, "p
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}`, json("PATCH", d), true);
 export const cambiarEstadoProducto = (id: string, accion: "PUBLICAR" | "DESACTIVAR") =>
   peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/estado`, json("PATCH", { accion }), true);
-/** Declaración de procedencia que exige el servidor (spec 007, CA-UI-13). */
+/** Declaración de procedencia (OPCIONAL: sin ella la imagen se sube igual y queda sin procedencia registrada). */
 export interface DeclaracionImagen {
   procedencia: "PROPIA" | "AUTORIZADA" | "ILUSTRATIVA";
   detalleProcedencia?: string;
 }
 
-export const subirImagen = (id: string, archivo: File, declaracion: DeclaracionImagen, textoAlternativo?: string) => {
+export const subirImagen = (id: string, archivo: File, declaracion?: DeclaracionImagen, textoAlternativo?: string) => {
   const f = new FormData();
   f.append("archivo", archivo);
   if (textoAlternativo) f.append("textoAlternativo", textoAlternativo);
-  f.append("procedencia", declaracion.procedencia);
-  if (declaracion.detalleProcedencia?.trim()) f.append("detalleProcedencia", declaracion.detalleProcedencia.trim());
-  // Solo se envía tras marcar la casilla de confirmación en la interfaz.
-  f.append("confirmacion", "true");
+  if (declaracion) {
+    f.append("procedencia", declaracion.procedencia);
+    if (declaracion.detalleProcedencia?.trim()) f.append("detalleProcedencia", declaracion.detalleProcedencia.trim());
+    f.append("confirmacion", "true");
+  }
   return peticion<Producto>(`/api/v1/productos/${encodeURIComponent(id)}/imagenes`, { method: "POST", body: f }, true);
 };
 export const eliminarImagen = (id: string, imagenId: string) =>

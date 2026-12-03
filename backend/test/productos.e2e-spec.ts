@@ -226,8 +226,13 @@ describe('Productos, categorías y catálogo (HTTP)', () => {
 
   describe('imágenes', () => {
     it('el titular sube una imagen válida y se expone su URL pública', async () => {
-      // Sin declarar la procedencia (spec 007, CA-UI-13) no se acepta la foto.
-      await http().post(`/api/v1/productos/${productoAna}/imagenes`).set(tok(ANA)).attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(400);
+      // La procedencia es opcional desde 6b79f03 (subida libre), pero si se declara debe ser válida (spec 007).
+      await http()
+        .post(`/api/v1/productos/${productoAna}/imagenes`)
+        .set(tok(ANA))
+        .field('procedencia', 'INVENTADA')
+        .attach('archivo', PNG, { filename: 'p.png', contentType: 'image/png' })
+        .expect(400);
       const r = await http()
         .post(`/api/v1/productos/${productoAna}/imagenes`)
         .set(tok(ANA))

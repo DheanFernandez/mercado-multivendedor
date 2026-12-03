@@ -6,9 +6,8 @@ import { describe, expect, it } from "vitest";
 /**
  * Medios del carrusel (`public/carrusel`): cada video y su póster tienen procedencia verificable, licencia admitida (sin
  * «SA»), se rotulan como ilustrativos y su crédito es visible en la interfaz; la huella detecta una sustitución posterior.
- * Fotos de categoría (`public/categorias`): sus derechos de publicación están SIN confirmar, así que no se versionan (solo su
- * registro de procedencia) y producción dibuja iconos. Estas pruebas no exigen que las fotos existan: en el CI y en producción
- * no están; si existen en un equipo de desarrollo, se comprueba que estén registradas.
+ * Ilustraciones de categoría (`public/categorias`): las aportó el responsable del proyecto y autorizó su publicación; se
+ * versionan con su registro de procedencia (autor y licencia de terceros no registrados) y una huella que detecta sustituciones.
  */
 const CARRUSEL = join(process.cwd(), "public", "carrusel");
 const LICENCIA_ADMITIDA = /^(CC0( 1\.0)?|Public domain|Dominio público|CC BY [1-4]\.0)$/;
@@ -55,43 +54,43 @@ describe("procedencia de los videos del carrusel", () => {
   });
 });
 
-describe("fotos de categoría (derechos sin confirmar: no se publican)", () => {
+describe("ilustraciones de categoría: versionadas, registradas y con huella vigente", () => {
   const raiz = process.cwd();
   const dir = join(raiz, "public", "categorias");
-  const registro = JSON.parse(readFileSync(join(dir, "procedencia.json"), "utf8")) as { archivos: string[]; licencia: string; uso: string }[];
+  const registro = JSON.parse(readFileSync(join(dir, "procedencia.json"), "utf8")) as { archivos: string[]; licencia: string; observacion: string; uso: string; sha256: Record<string, string> }[];
   const registrados = registro.flatMap((x) => x.archivos);
-  const gitignore = readFileSync(join(raiz, ".gitignore"), "utf8");
-  /** Fotos presentes en ESTE equipo: ninguna en el CI ni en producción; las 9 de la persona responsable en su equipo. */
-  const locales = readdirSync(dir).filter((f) => f.endsWith(".webp"));
+  const enDisco = readdirSync(dir).filter((f) => f.endsWith(".webp")).sort();
 
-  it("el registro de procedencia está versionado, describe las fotos y declara su licencia como pendiente de confirmar", () => {
+  it("el registro describe las ilustraciones, quién autorizó su publicación y que no son fotos de productos ni de puestos", () => {
     expect(registrados.length).toBeGreaterThan(0);
     expect(new Set(registrados).size).toBe(registrados.length);
     for (const f of registrados) expect(f).toMatch(/^[a-z]+\.webp$/);
-    expect(registro[0]!.licencia).toMatch(/Por confirmar/);
+    expect(registro[0]!.licencia).toMatch(/autorizada por el responsable/i);
+    expect(registro[0]!.licencia).toMatch(/no registrados/i);
+    expect(registro[0]!.observacion).toMatch(/ilustraciones, no fotograf/i);
     expect(registro[0]!.uso).toMatch(/No son fotograf[ií]as de los productos ni de los puestos/);
   });
 
-  it("las fotos están fuera de Git: solo se versiona el registro, nunca un .webp de la carpeta", () => {
-    expect(gitignore).toContain("/public/categorias/*");
-    expect(gitignore).toContain("!/public/categorias/procedencia.json");
-    expect(gitignore).not.toMatch(/^!\/public\/categorias\/.*\.webp/m);
+  it("cada imagen registrada existe, no falta ninguna en el registro y su huella coincide (detecta una sustitución)", () => {
+    expect([...registrados].sort()).toEqual(enDisco);
+    for (const f of registrados) expect(sha(join(dir, f)), f).toBe(registro[0]!.sha256[f]);
   });
 
-  it("toda foto presente en este equipo está registrada y pesa ≤ 60 KB (sin fotos locales no comprueba nada: es lo esperado en el CI)", () => {
-    for (const f of locales) {
-      expect(registrados, f).toContain(f);
-      expect(statSync(join(dir, f)).size, f).toBeLessThanOrEqual(60 * 1024);
-    }
+  it("pesan poco (≤ 60 KB) para no frenar la portada", () => {
+    for (const f of enDisco) expect(statSync(join(dir, f)).size, f).toBeLessThanOrEqual(60 * 1024);
   });
 
-  it("el código solo nombra /categorias/ desde el módulo de desarrollo FotoLocalCategoria (ninguna ruta de foto en el camino de producción)", () => {
+  it("se versionan: el .gitignore ya no las excluye (llegan a Vercel con el resto del repositorio)", () => {
+    expect(readFileSync(join(raiz, ".gitignore"), "utf8")).not.toContain("/public/categorias");
+  });
+
+  it("el código solo nombra /categorias/ desde fotosCategoria.ts (un único mapa de archivos)", () => {
     const fuentes = ["app", "components", "lib"].flatMap((d) =>
       (readdirSync(join(raiz, d), { recursive: true }) as string[])
         .map((f) => `${d}/${f.split(sep).join("/")}`)
         .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.(ts|tsx)$/.test(f)),
     );
     const nombran = fuentes.filter((f) => /["'`]\/categorias\//.test(readFileSync(join(raiz, f), "utf8")));
-    expect(nombran).toEqual(["components/tienda/FotoLocalCategoria.tsx"]);
+    expect(nombran).toEqual(["components/tienda/fotosCategoria.ts"]);
   });
 });

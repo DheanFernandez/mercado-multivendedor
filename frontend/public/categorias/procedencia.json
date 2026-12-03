@@ -1,9 +1,31 @@
 [
   {
-    "archivos": ["todas.webp", "abarrotes.webp", "carnes.webp", "frutas.webp", "lacteos.webp", "granos.webp", "pescados.webp", "tuberculos.webp", "verduras.webp"],
-    "origen": "Imágenes de portada de categoría aportadas por el responsable del proyecto para el diseño de la tienda.",
-    "licencia": "Por confirmar: el responsable debe verificar que tiene derecho a publicarlas (autor y licencia no registrados).",
+    "archivos": [
+      "todas.webp",
+      "abarrotes.webp",
+      "carnes.webp",
+      "frutas.webp",
+      "lacteos.webp",
+      "granos.webp",
+      "pescados.webp",
+      "tuberculos.webp",
+      "verduras.webp"
+    ],
+    "origen": "Ilustraciones de portada de categoría aportadas por el responsable del proyecto el 02/12/2026 para el diseño de la tienda.",
+    "licencia": "Publicación autorizada por el responsable del proyecto, bajo su responsabilidad. Autor y licencia de terceros: no registrados.",
+    "observacion": "Tienen aspecto de generación digital: son ilustraciones, no fotografías reales de productos.",
     "uso": "Solo ilustran cada categoría. No son fotografías de los productos ni de los puestos.",
-    "cambios": "Recortadas en cuadrado, reducidas a 384 px y convertidas a WebP sin metadatos."
+    "cambios": "Reducidas a 448 px, conservando la transparencia, y convertidas a WebP (calidad 82) sin metadatos.",
+    "sha256": {
+      "todas.webp": "bed731bc2c7fc0978e8a3c1e77749c57844cedd0af1ac5dfccc8edce35159c1f",
+      "abarrotes.webp": "6fe3875c36fe1e07ee8cef77fe03f3eebf0aad0e01dad27f6c84b3439126c87f",
+      "carnes.webp": "b9c932bef947e1c099672a5841f77ee1d8e45b85b60010766fccb6c50b928942",
+      "frutas.webp": "c11c8ea77b44c3a4721c53614ac28cb7b86c144af962bd351aee0cd67843efa8",
+      "lacteos.webp": "38e1b21d9ee0f74ce7484a3c33548215ecadc4c1e662c2d3fcf47cad552d5e9c",
+      "granos.webp": "4588170fd583e57e1a1929da82ee6dbc0d20b58a3374938dd28aecc1458360b0",
+      "pescados.webp": "3c7b02bfb84e2cba2ff52552e8f4f76d404ed9af04973e253fbfd9aba9d5ceaf",
+      "tuberculos.webp": "cb93683c9fc126db6d007653800c4441b468a95cd14d1bfc7585094759b71440",
+      "verduras.webp": "1ac04c7fd60b0adfbdb826e53bf5f7b5768d4c004b8a20bfd8d6c1f08092beb7"
+    }
   }
 ]

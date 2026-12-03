@@ -282,20 +282,20 @@ export const OPERACIONES: readonly Operacion[] = [
     descripcion: 'Una imagen por solicitud (máximo 5 por producto). Formatos JPEG, PNG o WebP, de hasta 2 MiB; el contenido se comprueba por su firma. Se guarda en el almacenamiento de imágenes.',
     params: { id: 'Identificador del producto.' },
     cuerpo: {
-      descripcion: 'Archivo, texto alternativo y declaración de procedencia (spec 007, CA-UI-13). El servidor registra quién la declaró, la huella SHA-256 y el tamaño.', multipart: true,
+      descripcion: 'Archivo y texto alternativo. La declaración de procedencia es OPCIONAL: sin ella la imagen se acepta y queda sin procedencia registrada; si se envía, el servidor registra quién la declaró, la huella SHA-256 y el tamaño.', multipart: true,
       esquema: objeto(
         {
           archivo: { type: 'string', format: 'binary', description: 'Imagen JPEG, PNG o WebP (máx. 2 MiB).' },
           textoAlternativo: { type: 'string', description: 'Opcional.' },
-          procedencia: { type: 'string', enum: ['PROPIA', 'AUTORIZADA'], description: 'Foto propia o con autorización del titular.' },
+          procedencia: { type: 'string', enum: ['PROPIA', 'AUTORIZADA', 'ILUSTRATIVA'], description: 'Opcional. Foto propia, con autorización del titular o ilustrativa.' },
           detalleProcedencia: { type: 'string', maxLength: 300, description: 'Quién autorizó y en qué condiciones (obligatorio si es AUTORIZADA).' },
-          confirmacion: { type: 'string', enum: ['true'], description: 'Confirmación expresa de que tiene derecho a publicarla.' },
+          confirmacion: { type: 'string', enum: ['true'], description: 'Obligatoria solo si se envía procedencia: confirmación expresa de que tiene derecho a publicarla.' },
         },
-        ['archivo', 'procedencia', 'confirmacion'],
+        ['archivo'],
       ),
     },
     exito: { codigo: 201, descripcion: 'Producto con la imagen añadida.', esquema: ref('Producto') },
-    e400: 'Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia no declarada.', e404: 'El producto no existe.', e409: 'El producto ya tiene el máximo de imágenes.', e503: 'El almacenamiento de imágenes no está configurado o no responde.',
+    e400: 'Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia declarada de forma incompleta.', e404: 'El producto no existe.', e409: 'El producto ya tiene el máximo de imágenes.', e503: 'El almacenamiento de imágenes no está configurado o no responde.',
   },
   {
     id: 'productos_imagen_quitar', metodo: 'delete', ruta: '/api/v1/productos/:id/imagenes/:imagenId', etiqueta: 'Productos', resumen: 'Eliminar una imagen del producto', roles: `${COM} titular`, pipeUuid: true,

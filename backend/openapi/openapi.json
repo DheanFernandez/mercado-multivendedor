@@ -3330,7 +3330,7 @@
             }
           },
           "400": {
-            "description": "Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia no declarada. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
+            "description": "Archivo ausente, vacío, demasiado grande o de un tipo no admitido, o procedencia declarada de forma incompleta. Un identificador de la ruta que no es un UUID produce el cuerpo estándar de NestJS (`ErrorNest`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3410,16 +3410,14 @@
           }
         ],
         "requestBody": {
-          "description": "Archivo, texto alternativo y declaración de procedencia (spec 007, CA-UI-13). El servidor registra quién la declaró, la huella SHA-256 y el tamaño.",
+          "description": "Archivo y texto alternativo. La declaración de procedencia es OPCIONAL: sin ella la imagen se acepta y queda sin procedencia registrada; si se envía, el servidor registra quién la declaró, la huella SHA-256 y el tamaño.",
           "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "required": [
-                  "archivo",
-                  "procedencia",
-                  "confirmacion"
+                  "archivo"
                 ],
                 "properties": {
                   "archivo": {
@@ -3435,9 +3433,10 @@
                     "type": "string",
                     "enum": [
                       "PROPIA",
-                      "AUTORIZADA"
+                      "AUTORIZADA",
+                      "ILUSTRATIVA"
                     ],
-                    "description": "Foto propia o con autorización del titular."
+                    "description": "Opcional. Foto propia, con autorización del titular o ilustrativa."
                   },
                   "detalleProcedencia": {
                     "type": "string",
@@ -3449,7 +3448,7 @@
                     "enum": [
                       "true"
                     ],
-                    "description": "Confirmación expresa de que tiene derecho a publicarla."
+                    "description": "Obligatoria solo si se envía procedencia: confirmación expresa de que tiene derecho a publicarla."
                   }
                 }
               }
