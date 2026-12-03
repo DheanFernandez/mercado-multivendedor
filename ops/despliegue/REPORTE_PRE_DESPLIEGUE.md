@@ -1,15 +1,15 @@
 # Reporte pre-despliegue · Mercado Multivendedor
 
-Fecha: 2026-12-02 · Rama: `feat/mvp-tienda` (commit base `f622a7a`) · Estado: **técnicamente preparado; NO desplegado**.
+Fecha: 2026-12-02 · Rama: `main` (commit `3ef4acc`, PR #18 integrada) · Estado: **técnicamente preparado; NO desplegado**.
 
 Ningún paso que escriba en producción se ha ejecutado: no hay migraciones aplicadas, servicios creados en Render, proyectos
 creados en Vercel, `push`, `merge` ni pagos activados.
 
 ## 1. Estado inicial
 
-- `origin/develop` contiene la PR #17 (`5794f75`). La referencia local `develop` está atrasada 7 commits (no se modificó).
-- `feat/mvp-tienda` tenía el commit de seguridad `f622a7a`, que exigía TLS en `DATABASE_URL`.
-- Producción (Supabase, solo lectura): 4 migraciones aplicadas, 8 pendientes, tablas de dominio vacías, 3 cuentas en
+- `feat/mvp-tienda` ya está integrada en `main` (PR #18, `3ef4acc`), con el commit de seguridad `f622a7a` que exige TLS en `DATABASE_URL`.
+- El MVP incluye **pedidos y promociones**. Los **pagos en línea** están en el código pero **desactivados en producción** (sin `MERCADOPAGO_*`: solo pago al recoger).
+- Producción (Supabase, solo lectura): 4 migraciones aplicadas, **8 pendientes** (de `20261109000000_pedidos` a `20261203000000_pagos_en_linea`), tablas de dominio vacías, 3 cuentas en
   `auth.users` sin perfil en `public.usuarios`.
 
 ## 2. Problemas identificados y corregidos
@@ -55,15 +55,16 @@ Arranque en modo producción (sin escribir en ninguna base):
 
 ## 4. Tarea B · Migraciones
 
-- Las 8 pendientes son aditivas o de conversión sin pérdida (lista en `procedimiento-migraciones-produccion.md` §3). No hay
+- Las 8 pendientes (`20261109` a `20261203`) son aditivas o de conversión sin pérdida (lista en `procedimiento-migraciones-produccion.md` §3). No hay
   `DROP TABLE`, `TRUNCATE` ni borrados de datos.
 - Producción: tablas de dominio vacías, así que ninguna migración puede destruir datos hoy.
 - Esquema: `mercado_dev` tiene las 12 migraciones aplicadas y `prisma migrate diff` (solo lectura) contra `schema.prisma`
-  sale **vacío**. No se usó shadow DB (la base de pruebas 55433 no está levantada y Docker no está instalado).
+  sale **vacío**. Con Docker, las 12 migraciones se aplican desde cero en una base desechable (`test:db`, 228/228).
 - `_prisma_migrations`: RLS activado, sin políticas, sin privilegios para `anon`/`authenticated`.
 - **Usuarios:** las 3 cuentas de `auth.users` están confirmadas y **no tienen perfil** en `public.usuarios`. Con el código
   actual, sus sesiones reciben 403. Hay que vincularlas (con roles que confirmes); no se insertó nada.
 - Respaldo: **no ejecutado**. El procedimiento está escrito y requiere tu autorización.
+- **Primer despliegue: migraciones a mano**, en este orden: respaldo `pg_dump` verificado → `prisma migrate status` → `prisma migrate deploy` → `prisma migrate status` (sin pendientes) → desplegar la API.
 
 ## 5. Tarea C · Render
 
@@ -75,7 +76,8 @@ variables de Mercado Pago, sin `ALMACEN_LOCAL_DIR`.
 Pendientes conocidos:
 - La región no se puede cambiar después de crear el servicio. Está en `virginia` (Supabase está en São Paulo).
 - `render.staging.yaml` está preparado; el staging necesita un proyecto de Supabase separado, que no existe todavía.
-- La expiración de pedidos corre dentro del proceso (cada `PEDIDOS_EXPIRACION_SEGUNDOS`). Un cron opcional está comentado.
+- **Plan `free`** (decidido el 2026-12-02): la API se suspende a los 15 min sin tráfico. `.github/workflows/keepalive.yml` hace `GET /api/v1/salud` cada 10 min (requiere la variable de repositorio `API_URL`; sin ella termina con un aviso). Si duerme, la expiración de pedidos (dentro del proceso) se retrasa y se pone al día a los 5 s de despertar. 750 h/mes: un solo servicio gratuito (no encender `render.staging.yaml` a la vez).
+- Flujo completo: `ops/despliegue/flujo-cicd.md`.
 
 ## 6. Tarea D · Vercel
 
@@ -100,8 +102,8 @@ Pendientes conocidos:
   `RESPALDO-VERIFICADO`), `DIRECT_URL` TLS validado. Validado el YAML y la lógica de la comprobación.
 - Ramas: `main` (producción) ← `develop` (integración) ← `feat/*`. Render despliega `main`; Vercel solo `main` en
   producción y previews de PR.
-- **Pendiente en GitHub:** reglas de protección (`ops/despliegue/github/ruleset-*.json`) y el entorno `produccion`. No
-  tengo `gh` instalado, así que no puedo aplicarlas ni comprobar el estado real del repositorio.
+- **Pendiente en GitHub (comprobado con `gh api`: 0 rulesets, 0 entornos, `main` sin protección):** reglas de protección
+  (`ops/despliegue/github/ruleset-*.json`) y el entorno `produccion` con el secreto `DIRECT_URL` (solo si se usa el flujo; en el primer despliegue se migra a mano). Flujo documentado en `flujo-cicd.md`.
 
 ## 8. Pruebas ejecutadas (árbol real, 2026-12-02)
 
@@ -111,8 +113,8 @@ Pendientes conocidos:
 | Backend `npm test` (unitarias) | **48 archivos, 811 pruebas OK** |
 | Backend `test:e2e` (con URLs ficticias, como en CI) | **11 archivos, 146 pruebas OK** |
 | Backend `test:jest` | **90 pruebas OK** |
-| Backend `test:db` (base de pruebas real) | **No ejecutada**: requiere `mercado-test-db` en el puerto 55433 (Docker, no instalado) |
-| Frontend `lint`, `test`, `build` | **OK**: 401 pruebas, 27 rutas |
+| Backend `test:db` (PostgreSQL 17 desechable) | **228/228** (migraciones desde cero + 19 archivos) |
+| Frontend `lint`, `test`, `build` | **OK**: 401 pruebas, 27 rutas; cobertura (`@vitest/coverage-v8`): líneas 89,87 % |
 | Frontend `tsc --noEmit` | OK |
 | Playwright `e2e` (red simulada, suite anterior) | 28 OK, 2 fallos **preexistentes** (textos antiguos del rediseño: encabezado de carrito y título de inicio). No los corrige el CI actual. |
 | Secretos (`verificar-secretos.sh --local`) | OK |
@@ -120,7 +122,7 @@ Pendientes conocidos:
 
 ## 9. Variables de entorno (solo nombres)
 
-**Render (secretos en el panel, `sync: false`):** `DATABASE_URL` (con `?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt`),
+**Render (secretos en el panel, `sync: false`; sin `MERCADOPAGO_*`: pagos en línea desactivados):** `DATABASE_URL` (con `?sslmode=verify-full&sslrootcert=certs/supabase-root-2021-ca.crt`),
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `FRONTEND_URL`, `PEDIDOS_RESERVA_MINUTOS`.
 Fijas en el blueprint: `NODE_ENV`, `NODE_VERSION`, `DATABASE_POOL_MAX`, `SUPABASE_STORAGE_BUCKET`, `PEDIDOS_EXPIRACION_SEGUNDOS`.
 **No definir:** `SUPABASE_JWT_SECRET`, `DIRECT_URL`, `ALMACEN_LOCAL_DIR`, `ALMACEN_URL_PUBLICA`, cualquier `MERCADOPAGO_*`.
@@ -128,16 +130,16 @@ Fijas en el blueprint: `NODE_ENV`, `NODE_VERSION`, `DATABASE_POOL_MAX`, `SUPABAS
 **Vercel (Production y Preview, con valores distintos por entorno):** `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` (la clave publicable).
 
-**GitHub (entorno `produccion`):** `DIRECT_URL` (conexión de sesión con TLS verificado).
+**GitHub:** entorno `produccion` → secreto `DIRECT_URL` (conexión de sesión con TLS verificado; solo para el flujo de migraciones); repositorio → variable `API_URL` (URL de Render, para el keepalive).
 
 ## 10. Pasos que requieren tu autorización
 
-1. Commit y `push` de la rama; abrir PR `feat/mvp-tienda` → `develop` (o actualizar `develop` según decidas).
+1. Integrar en `main` (por PR) los cambios de plan `free`, keepalive y documentación; esperar `ci-ok` en verde.
 2. Reglas de protección de `main` y `develop` (JSON listo) y crear el entorno `produccion` con revisor requerido.
 3. **Respaldo de producción** (`pg_dump` verificado) fuera del repositorio.
-4. **Migraciones** de producción (8 pendientes) mediante el workflow, con `APLICAR` y `RESPALDO-VERIFICADO`.
+4. **Migraciones** de producción (8 pendientes, `20261109` a `20261203`), **a mano** en este primer despliegue: `pg_dump` → `status` → `deploy` → `status`.
 5. Vinculación de las 3 cuentas de Auth a sus perfiles (roles que confirmes; hoy no hay script con guarda para producción).
-6. Crear el blueprint de Render y cargar sus secretos.
+6. Crear el blueprint de Render (plan `free`) y cargar sus secretos; luego crear la variable `API_URL` y probar «Keepalive API».
 7. Crear el proyecto de Vercel con Root Directory `frontend` y sus 3 variables.
 8. Supabase Auth: *Site URL* y *Redirect URLs*; ajustar el bucket (tamaño y MIME); SMTP propio.
 9. Decidir si el staging (`render.staging.yaml`) se crea antes de producción.
@@ -145,27 +147,29 @@ Fijas en el blueprint: `NODE_ENV`, `NODE_VERSION`, `DATABASE_POOL_MAX`, `SUPABAS
 ## 11. Comandos para iniciar el despliegue (en orden)
 
 ```powershell
-# 1) Publicar la rama y abrir la PR (requiere autorización)
-git push -u origin feat/mvp-tienda
-gh pr create --base develop --head feat/mvp-tienda --title "feat: integrar marketplace, promociones, pagos sandbox y CI/CD"
+# 1) Integrar los cambios por PR hasta main (lo hace el responsable) y esperar ci-ok en verde
 
 # 2) Respaldo de producción (solo lectura; fuera del repositorio) — ver procedimiento §2
-& "C:\Program Files\PostgreSQL\17\bin\pg_dump.exe" "<DIRECT_URL con sslmode=verify-full>" -Fc --no-owner -f "D:\LABO_Lizbeth\respaldos-mercado_prod\prod-antes-migraciones.dump"
+& "C:\Program Files\PostgreSQLin\pg_dump.exe" "<DIRECT_URL con sslmode=verify-full>" -Fc --no-owner -f "D:\LABO_Lizbethespaldos-mercado_prod\prod-antes-migraciones.dump"
 
-# 3) Migraciones: GitHub → Actions → «Migraciones de producción» → Run workflow (rama main)
-#    aplicar = APLICAR   respaldo = RESPALDO-VERIFICADO
+# 3) Migraciones a mano (con autorización), desde backend/ y con DIRECT_URL de producción (verify-full) en el entorno
+npx prisma migrate status    # deben salir las 8 pendientes
+npx prisma migrate deploy
+npx prisma migrate status    # sin pendientes
 
-# 4) Render: New → Blueprint → seleccionar render.yaml; cargar las variables de la sección 9
+# 4) Render: New → Blueprint → seleccionar render.yaml (plan free); cargar las variables de la sección 9
 #    Verificación: curl https://<api>.onrender.com/api/v1/salud  → 200 {"estado":"ok","baseDatos":"ok"}
 
 # 5) Vercel: New Project → Root Directory = frontend; variables NEXT_PUBLIC_* ; deploy de producción desde main
 #    Después: FRONTEND_URL en Render = dominio final de Vercel → redeploy de la API
+
+# 6) GitHub: variable de repositorio API_URL = URL de Render → Actions → «Keepalive API» → Run workflow
 ```
 
 ## 12. Riesgos y bloqueos reales
 
 - Las 3 cuentas de Auth no pueden entrar hasta tener perfil (ver tarea B).
-- `test:db` y las pruebas de base real no se ejecutaron aquí (sin Docker).
+- Plan `free`: la API puede dormir si el keepalive falla (GitHub retrasa o desactiva flujos programados tras 60 días sin actividad); la expiración de pedidos se retrasaría.
 - Las pruebas Playwright con red simulada tienen 2 fallos preexistentes (no bloquean el CI actual).
 - Protección de rutas del frontend solo en cliente (la API aplica los roles).
 - La región de Render no es modificable después de crear el servicio.

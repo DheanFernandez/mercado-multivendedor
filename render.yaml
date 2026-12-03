@@ -15,7 +15,10 @@ services:
     runtime: node
     rootDir: backend
     branch: main
-    plan: starter # sin suspensión por inactividad: la expiración de pedidos corre dentro del proceso
+    # Plan gratuito: se suspende a los 15 min sin tráfico. El keepalive (.github/workflows/keepalive.yml) lo mantiene despierto
+    # con un GET a /api/v1/salud cada 10 min. Si duerme, la expiración de pedidos (corre dentro del proceso) puede retrasarse:
+    # se pone al día a los 5 s de despertar y es idempotente. 750 h/mes por workspace: cabe un solo servicio gratuito.
+    plan: free
     # Supabase está en São Paulo (sa-east-1) y Render no tiene región allí; Virginia es la más cercana disponible.
     # La región NO se puede cambiar después de crear el servicio.
     region: virginia
