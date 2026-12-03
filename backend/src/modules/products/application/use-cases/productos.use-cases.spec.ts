@@ -365,14 +365,23 @@ describe('Procedencia de las fotografías (spec 007, CA-UI-13)', () => {
     });
   });
 
-  it('sin confirmación, sin procedencia válida o AUTORIZADA sin detalle: 400 y no se sube nada', async () => {
+  it('la declaración es opcional: sin procedencia se acepta cualquier imagen válida y queda sin procedencia registrada', async () => {
+    const e = await escenario();
+    const p = await e.crear.ejecutar(e.datos(), ana);
+    for (const extra of [{}, { confirmacion: 'true' }, { procedencia: '' }]) {
+      const r = await e.subir.ejecutar(p.id, { contenido: PNG, tipoMime: 'image/png', ...extra }, ana);
+      expect(r.imagenes.at(-1)!.procedencia).toBeNull();
+    }
+    expect((await e.obtener.ejecutar(p.id, ana)).imagenes).toHaveLength(3);
+  });
+
+  it('con procedencia declarada: sin confirmación, valor inválido o AUTORIZADA sin detalle: 400 y no se sube nada', async () => {
     const e = await escenario();
     const p = await e.crear.ejecutar(e.datos(), ana);
     const base = { contenido: PNG, tipoMime: 'image/png' };
     for (const extra of [
       { procedencia: 'PROPIA' },
       { procedencia: 'PROPIA', confirmacion: 'false' },
-      { confirmacion: 'true' },
       { procedencia: 'FOTO_DE_INTERNET', confirmacion: 'true' },
       { procedencia: 'AUTORIZADA', confirmacion: 'true' },
       { procedencia: 'AUTORIZADA', detalleProcedencia: ' x ', confirmacion: 'true' },

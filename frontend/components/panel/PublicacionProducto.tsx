@@ -57,7 +57,7 @@ export function PublicacionProducto({ producto, disponible, soloLectura, ocupado
                 )}
               </>
             ) : (
-              <button type="button" className={claseBoton("primario")} disabled={ocupado} onClick={() => alCambiar("PUBLICAR")}>
+              <button type="button" className={`${claseBoton("primario")} w-full px-8 py-3.5 text-base font-extrabold sm:w-auto`} disabled={ocupado} onClick={() => alCambiar("PUBLICAR")}>
                 Publicar producto
               </button>
             )}

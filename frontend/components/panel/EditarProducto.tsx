@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
 import { FormularioProducto } from "@/components/panel/FormularioProducto";
@@ -36,6 +36,7 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
   const [cambiando, setCambiando] = useState(false);
   // Tras crear el producto se llega aquí con ?nuevo=1: se explica qué falta (el producto ya está guardado como borrador).
   const recienCreado = useSearchParams().get("nuevo") === "1";
+  const router = useRouter();
 
   const p = editado ?? producto.datos;
   const error = producto.error ?? categorias.error ?? puestos.error;
@@ -52,8 +53,14 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
     setAviso(null);
     setCambiando(true);
     try {
-      setEditado(await cambiarEstadoProducto(id, accion));
-      setAviso({ tipo: "ok", texto: accion === "PUBLICAR" ? "Producto publicado en el catálogo." : "Producto oculto del catálogo." });
+      const nuevo = await cambiarEstadoProducto(id, accion);
+      setEditado(nuevo);
+      if (accion === "PUBLICAR") {
+        // Publicado: se sigue con el próximo producto, sin pasos intermedios.
+        router.push(`/panel/productos/nuevo?publicado=${encodeURIComponent(nuevo.nombre)}`);
+        return;
+      }
+      setAviso({ tipo: "ok", texto: "Producto oculto del catálogo." });
     } catch (e) {
       setAviso({ tipo: "error", texto: mensajeError(e) });
     } finally {
@@ -96,6 +103,22 @@ function Contenido({ id, soloLectura }: { id: string; soloLectura: boolean }) {
             Producto guardado como borrador. Siga con los pasos: la fotografía y las existencias se pueden agregar ahora o después, y lo guardado no se pierde.
           </Aviso>
         </div>
+      )}
+      {!soloLectura && p.estado !== "PUBLICADO" && (
+        <section aria-label="Publicar producto" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-marca-600 p-5 text-white shadow-tarjeta sm:p-6">
+          <div className="min-w-0">
+            <p className="text-lg font-extrabold tracking-tight">{p.estado === "DESACTIVADO" ? "Este producto está oculto" : "¿Listo para vender?"}</p>
+            <p className="text-sm text-white/90">Publíquelo y los clientes lo verán en el catálogo. Al publicar pasa directo a subir el siguiente producto.</p>
+          </div>
+          <button
+            type="button"
+            disabled={cambiando}
+            onClick={() => void cambiarEstado("PUBLICAR")}
+            className="w-full rounded-2xl bg-white px-8 py-3.5 text-base font-extrabold text-marca-800 shadow-md transition-transform duration-150 hover:bg-marca-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/60 active:scale-[0.97] disabled:opacity-60 sm:w-auto"
+          >
+            {cambiando ? "Publicando…" : "Publicar producto"}
+          </button>
+        </section>
       )}
       {!soloLectura && (
         <div className="mb-6 space-y-2">
