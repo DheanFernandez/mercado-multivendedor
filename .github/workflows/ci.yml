@@ -23,8 +23,10 @@ concurrency:
 
 jobs:
   # Ningún commit puede llevar credenciales, volcados de base de datos ni archivos .env.
+  # Cada trabajo tiene un límite de tiempo: sin él, un paso colgado (p. ej. `npm ci`) esperaría 6 horas antes de fallar.
   secretos:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: sh ops/despliegue/verificar-secretos.sh
@@ -33,6 +35,7 @@ jobs:
   atribucion:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +44,7 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -97,6 +101,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -118,6 +123,7 @@ jobs:
     if: always()
     needs: [secretos, atribucion, backend, frontend]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Exigir que cada trabajo obligatorio haya terminado en éxito
         env:
