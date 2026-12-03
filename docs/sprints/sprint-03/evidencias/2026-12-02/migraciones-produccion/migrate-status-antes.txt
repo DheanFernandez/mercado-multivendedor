@@ -1,0 +1,18 @@
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": PostgreSQL database "postgres", schema "public" at "aws-0-sa-east-1.pooler.supabase.com:5432"
+
+12 migrations found in prisma/migrations
+Following migrations have not yet been applied:
+20261109000000_pedidos
+20261129000000_puesto_trabajadores
+20261129010000_procedencia_imagenes
+20261129020000_integridad_procedencia_imagenes
+20261201000000_cantidades_decimales
+20261201010000_procedencia_ilustrativa
+20261202000000_promociones
+20261203000000_pagos_en_linea
+
+To apply migrations in development run prisma migrate dev.
+To apply migrations in production run prisma migrate deploy.

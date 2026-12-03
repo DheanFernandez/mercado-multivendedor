@@ -1,0 +1,47 @@
+# Conteo de filas (solo SELECT count(*), esquema public) y comprobaciones de solo lectura
+
+## ANTES (2026-12-02, antes de migrar)
+PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+timezone: UTC
+_prisma_migrations	4
+carrito_items	0
+carritos	0
+categorias	0
+comerciantes	0
+inventarios	0
+movimientos_inventario	0
+producto_imagenes	0
+productos	0
+puestos	0
+reservas_inventario	0
+usuarios	0
+storage http 200 buckets: productos(public=true,limit=null,mime=null)
+
+## DESPUES
+PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+timezone: UTC
+_prisma_migrations	12
+carrito_items	0
+carritos	0
+categorias	0
+comerciantes	0
+eventos_pago	0
+historial_estados_subpedido	0
+inventarios	0
+lineas_pedido	0
+movimientos_inventario	0
+notificaciones_pago	0
+pagos	0
+pedidos	0
+producto_imagenes	0
+productos	0
+promociones	0
+puesto_trabajadores	0
+puestos	0
+reembolsos_pago	0
+reservas_inventario	0
+subpedidos	0
+usuarios	0
+storage http 200 buckets: productos(public=true,limit=null,mime=null)
+
+Las tablas previas conservan 0 filas; _prisma_migrations pasa de 4 a 12 (las 8 migraciones aplicadas).
