@@ -1,0 +1,31 @@
+# Mantiene despierta la API gratuita de Render (se suspende a los 15 min sin tráfico): GET /api/v1/salud cada 10 min.
+# Requiere la variable de REPOSITORIO API_URL (Settings → Secrets and variables → Actions → Variables),
+# p. ej. https://<servicio>.onrender.com. Si no existe todavía, el flujo termina en éxito con un aviso.
+# Nota: GitHub puede retrasar o saltar ejecuciones programadas y las desactiva tras 60 días sin actividad en el repositorio.
+name: Keepalive API
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: GET /api/v1/salud
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::warning::La variable de repositorio API_URL no existe todavía; no hay nada que despertar."
+            exit 0
+          fi
+          # El primer arranque en frío de Render free tarda ~1 min: 90 s por intento y reintentos.
+          curl --fail --silent --show-error --max-time 90 --retry 3 --retry-delay 10 --retry-all-errors \
+            --output /dev/null "${API_URL%/}/api/v1/salud"
+          echo "API despierta."
