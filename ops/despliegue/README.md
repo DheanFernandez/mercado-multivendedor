@@ -168,6 +168,8 @@ Lectura en Supabase (transacción `read only`, sin cambios):
 | `_prisma_migrations` | **RLS desactivado** y privilegios `SELECT, INSERT, UPDATE, DELETE` para `anon` y `authenticated`. Con la clave pública (que va en el frontend) se puede leer y **alterar** el historial por la API REST; borrar o insertar filas haría que `migrate deploy` repitiera u omitiera migraciones |
 | Rol de Prisma | `postgres`, propietario de la tabla y con `bypassrls`: la RLS no le afecta |
 
+> **Corrección (2026-12-02):** la comprobación de solo lectura más reciente muestra que `_prisma_migrations` **tiene RLS activado y sin privilegios para `anon`/`authenticated`**; la fila anterior de esta tabla ya no es correcta. Procedimiento vigente: `procedimiento-migraciones-produccion.md`.
+
 **Recomendación (requiere autorización; no aplicada):**
 
 ```sql

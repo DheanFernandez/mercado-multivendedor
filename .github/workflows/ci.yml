@@ -23,8 +23,10 @@ concurrency:
 
 jobs:
   # Ningún commit puede llevar credenciales, volcados de base de datos ni archivos .env.
+  # Cada trabajo tiene un límite de tiempo: sin él, un paso colgado (p. ej. `npm ci`) esperaría 6 horas antes de fallar.
   secretos:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: sh ops/despliegue/verificar-secretos.sh
@@ -33,6 +35,7 @@ jobs:
   atribucion:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +44,7 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -71,7 +75,24 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+      # Caché de los binarios de Prisma: el postinstall de @prisma/engines los descarga de internet y, si la red se corta,
+      # antes el paso colgaba 30 minutos. Con la caché, una descarga ya hecha no se repite en cada ejecución.
+      - name: Caché de motores de Prisma
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      # Reintentos con límite de tiempo por intento: un corte de red no consume el trabajo entero.
+      # Sin desactivar la verificación de checksum de Prisma: solo se reintenta la instalación completa.
+      - name: Instalar dependencias (con reintentos)
+        run: |
+          for intento in 1 2 3; do
+            if timeout 8m npm ci; then exit 0; fi
+            echo "npm ci falló (intento $intento de 3); se reintenta en 15 s."
+            sleep 15
+          done
+          echo "npm ci falló en los 3 intentos."
+          exit 1
       - run: npm run prisma:validate
       - run: npm run build
       - run: npm run lint
@@ -97,6 +118,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
@@ -118,6 +140,7 @@ jobs:
     if: always()
     needs: [secretos, atribucion, backend, frontend]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Exigir que cada trabajo obligatorio haya terminado en éxito
         env:

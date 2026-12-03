@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { Acceso } from "@/components/panel/Acceso";
 import { FormularioProducto } from "@/components/panel/FormularioProducto";
 import { PasosProducto } from "@/components/panel/PasosProducto";
@@ -12,7 +13,11 @@ import { useCarga } from "@/lib/hooks";
 export default function NuevoProducto() {
   return (
     <Acceso roles={["COMERCIANTE"]} titulo="Nuevo producto">
-      {() => <Formulario />}
+      {() => (
+        <Suspense fallback={<Cargando />}>
+          <Formulario />
+        </Suspense>
+      )}
     </Acceso>
   );
 }
@@ -26,6 +31,8 @@ const PASOS = [
 
 function Formulario() {
   const router = useRouter();
+  // Tras publicar un producto se llega aquí con ?publicado=<nombre>: se confirma y se invita a subir el siguiente.
+  const publicado = useSearchParams().get("publicado");
   const puestos = useCarga("puestos", misPuestos);
   const categorias = useCarga("categorias", listarCategorias);
   // Sus productos actuales: el formulario avisa si el nombre ya existe en el puesto (evita duplicar al recargar o reintentar).
@@ -34,6 +41,11 @@ function Formulario() {
 
   return (
     <Contenedor titulo="Nuevo producto" acciones={<Link href="/panel/productos" className={claseBoton("secundario")}>← Mis productos</Link>}>
+      {publicado && (
+        <div className="mb-5 max-w-3xl">
+          <Aviso tipo="ok">«{publicado}» ya está publicado y se ve en el catálogo. Suba aquí su siguiente producto.</Aviso>
+        </div>
+      )}
       {error && <Aviso tipo="error">{error}</Aviso>}
       {(puestos.cargando || categorias.cargando) && <Cargando />}
       {puestos.datos && categorias.datos && (

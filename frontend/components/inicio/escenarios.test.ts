@@ -81,7 +81,8 @@ describe("versión productiva: los recursos del carrusel existen y no salen de c
 
   it("hay recursos productivos y el .gitignore declara las carpetas locales conocidas", () => {
     expect(rutas.length).toBeGreaterThanOrEqual(4);
-    expect(ignoradas).toEqual(expect.arrayContaining(["categorias", "escenarios-preview"]));
+    expect(ignoradas).toEqual(expect.arrayContaining(["escenarios-preview"]));
+    expect(ignoradas).not.toContain("categorias"); // las ilustraciones de categoría sí se versionan y se despliegan
   });
   it.each(rutas)("%s existe en public/", (ruta) => {
     expect(existsSync(join(raiz, "public", ruta))).toBe(true);

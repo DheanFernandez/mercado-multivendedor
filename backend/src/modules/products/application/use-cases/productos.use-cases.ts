@@ -237,10 +237,13 @@ export interface ArchivoImagen {
 const PROCEDENCIAS: readonly TipoProcedencia[] = ['PROPIA', 'AUTORIZADA', 'ILUSTRATIVA'];
 
 /**
- * Valida la declaración de procedencia. Las fotos de terceros sin permiso no se admiten, y una imagen que lleva marcas de haber
- * sido generada con IA solo puede registrarse como ILUSTRATIVA: nunca como fotografía propia o autorizada.
+ * La declaración de procedencia es OPCIONAL: el comerciante puede subir cualquier imagen sin declarar nada (la imagen queda sin
+ * procedencia registrada, que la base de datos admite). Si la envía, se valida: una imagen que lleva marcas de haber sido
+ * generada con IA solo puede registrarse como ILUSTRATIVA, nunca como fotografía propia o autorizada.
+ * Siguen vigentes las comprobaciones técnicas de la subida (formato real por firma y tamaño máximo).
  */
-function declaracion(archivo: ArchivoImagen, contenido: Buffer): { tipo: TipoProcedencia; detalle: string | null } {
+function declaracion(archivo: ArchivoImagen, contenido: Buffer): { tipo: TipoProcedencia; detalle: string | null } | null {
+  if (archivo.procedencia === undefined || archivo.procedencia === null || archivo.procedencia === '') return null;
   if (archivo.confirmacion !== true && archivo.confirmacion !== 'true') {
     throw new ErrorDeValidacion('Confirme que tiene derecho a publicar la imagen.');
   }
@@ -275,7 +278,7 @@ export class SubirImagenProducto {
     }
     // El tipo declarado por el cliente no basta: se verifica la firma real del archivo.
     if (!tipo.firma(archivo.contenido)) throw new ErrorDeValidacion('El contenido no coincide con el tipo de imagen indicado.');
-    const { tipo: tipoProcedencia, detalle } = declaracion(archivo, archivo.contenido);
+    const declarada = declaracion(archivo, archivo.contenido);
 
     // Ruta generada por el servidor bajo la carpeta del producto: un comerciante nunca elige ni reutiliza la ruta de otro.
     const imagenId = randomUUID();
@@ -284,13 +287,15 @@ export class SubirImagenProducto {
       id: imagenId,
       ruta,
       textoAlternativo: archivo.textoAlternativo,
-      procedencia: {
-        tipo: tipoProcedencia,
-        detalle,
-        declaradaPorId: actor.id,
-        sha256: createHash('sha256').update(archivo.contenido).digest('hex'),
-        bytes: archivo.contenido.length,
-      },
+      procedencia: declarada
+        ? {
+            tipo: declarada.tipo,
+            detalle: declarada.detalle,
+            declaradaPorId: actor.id,
+            sha256: createHash('sha256').update(archivo.contenido).digest('hex'),
+            bytes: archivo.contenido.length,
+          }
+        : null,
     }); // valida límite y texto antes de subir
     await this.almacen.subir(ruta, archivo.contenido, archivo.tipoMime);
     try {
