@@ -1,0 +1,47 @@
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": PostgreSQL database "postgres", schema "public" at "aws-0-sa-east-1.pooler.supabase.com:5432"
+
+12 migrations found in prisma/migrations
+
+Applying migration `20261109000000_pedidos`
+Applying migration `20261129000000_puesto_trabajadores`
+Applying migration `20261129010000_procedencia_imagenes`
+Applying migration `20261129020000_integridad_procedencia_imagenes`
+Applying migration `20261201000000_cantidades_decimales`
+Applying migration `20261201010000_procedencia_ilustrativa`
+Applying migration `20261202000000_promociones`
+Applying migration `20261203000000_pagos_en_linea`
+
+┌─────────────────────────────────────────────────────────┐
+│  Update available 7.10.1 -> 8.0.0-rc.36                 │
+│                                                         │
+│  This is a major update - please follow the guide at    │
+│  https://pris.ly/d/major-version-upgrade                │
+│                                                         │
+│  Run the following to update                            │
+│    npm i --save-dev prisma@latest                       │
+│    npm i @prisma/client@latest                          │
+└─────────────────────────────────────────────────────────┘
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261109000000_pedidos/
+    └─ migration.sql
+  └─ 20261129000000_puesto_trabajadores/
+    └─ migration.sql
+  └─ 20261129010000_procedencia_imagenes/
+    └─ migration.sql
+  └─ 20261129020000_integridad_procedencia_imagenes/
+    └─ migration.sql
+  └─ 20261201000000_cantidades_decimales/
+    └─ migration.sql
+  └─ 20261201010000_procedencia_ilustrativa/
+    └─ migration.sql
+  └─ 20261202000000_promociones/
+    └─ migration.sql
+  └─ 20261203000000_pagos_en_linea/
+    └─ migration.sql
+
+All migrations have been successfully applied.
