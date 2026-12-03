@@ -75,7 +75,24 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+      # Caché de los binarios de Prisma: el postinstall de @prisma/engines los descarga de internet y, si la red se corta,
+      # antes el paso colgaba 30 minutos. Con la caché, una descarga ya hecha no se repite en cada ejecución.
+      - name: Caché de motores de Prisma
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      # Reintentos con límite de tiempo por intento: un corte de red no consume el trabajo entero.
+      # Sin desactivar la verificación de checksum de Prisma: solo se reintenta la instalación completa.
+      - name: Instalar dependencias (con reintentos)
+        run: |
+          for intento in 1 2 3; do
+            if timeout 8m npm ci; then exit 0; fi
+            echo "npm ci falló (intento $intento de 3); se reintenta en 15 s."
+            sleep 15
+          done
+          echo "npm ci falló en los 3 intentos."
+          exit 1
       - run: npm run prisma:validate
       - run: npm run build
       - run: npm run lint
