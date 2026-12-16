@@ -127,9 +127,9 @@ describe("SiteHeader · marca y enlace «Inicio» (spec 004, E1: CA-CAT-15, CA-C
 
   it("sin panel de categorías, el logotipo es un enlace al inicio y existe un enlace «Inicio» independiente", async () => {
     render(<SiteHeader />);
-    expect(screen.getByRole("link", { name: "Mercado de Abastos" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Mercado Multivendedor" })).toHaveAttribute("href", "/");
     expect(principal().getByRole("link", { name: "Inicio" })).toHaveAttribute("href", "/");
-    expect(screen.queryByRole("button", { name: /Mercado de Abastos/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Mercado Multivendedor/ })).toBeNull();
     await principal().findByRole("link", { name: "Ingresar" });
   });
 
@@ -140,8 +140,8 @@ describe("SiteHeader · marca y enlace «Inicio» (spec 004, E1: CA-CAT-15, CA-C
         <VistaConPanel />
       </>,
     );
-    const marca = screen.getByRole("button", { name: "Mercado de Abastos: panel de categorías" });
-    expect(screen.queryByRole("link", { name: /Mercado de Abastos/ })).toBeNull();
+    const marca = screen.getByRole("button", { name: "Mercado Multivendedor: panel de categorías" });
+    expect(screen.queryByRole("link", { name: /Mercado Multivendedor/ })).toBeNull();
     expect(principal().getByRole("link", { name: "Inicio" })).toHaveAttribute("href", "/"); // el inicio sigue accesible
     expect(marca).toHaveAttribute("aria-controls", ID_PANEL_LATERAL);
     expect(marca).toHaveAttribute("aria-expanded", "true");
@@ -165,7 +165,7 @@ describe("SiteHeader · marca y enlace «Inicio» (spec 004, E1: CA-CAT-15, CA-C
         <VistaConPanel />
       </>,
     );
-    const marca = screen.getByRole("button", { name: /Mercado de Abastos/ });
+    const marca = screen.getByRole("button", { name: /Mercado Multivendedor/ });
     expect(marca).toHaveAttribute("aria-controls", ID_PANEL_MOVIL);
     expect(marca).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(marca);
@@ -177,10 +177,10 @@ describe("SiteHeader · marca y enlace «Inicio» (spec 004, E1: CA-CAT-15, CA-C
     simularAncho(false);
     const vista = render(<VistaConPanel />);
     render(<SiteHeader />);
-    await userEvent.click(screen.getByRole("button", { name: /Mercado de Abastos/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Mercado Multivendedor/ }));
     act(() => vista.unmount());
-    expect(screen.getByRole("link", { name: "Mercado de Abastos" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Mercado Multivendedor" })).toHaveAttribute("href", "/");
     render(<VistaConPanel />);
-    expect(screen.getByRole("button", { name: /Mercado de Abastos/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /Mercado Multivendedor/ })).toHaveAttribute("aria-expanded", "false");
   });
 });

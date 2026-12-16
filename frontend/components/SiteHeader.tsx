@@ -202,7 +202,7 @@ function Marca() {
     <>
       <LogoMercado className="h-9 w-9 shrink-0 drop-shadow-sm" />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[1.05rem] font-extrabold leading-tight tracking-tight sm:text-lg">Mercado de Abastos</span>
+        <span className="truncate text-[1.05rem] font-extrabold leading-tight tracking-tight sm:text-lg">Mercado Multivendedor</span>
         <span aria-hidden="true" className="hidden truncate text-xs font-medium text-tinta-suave sm:block">
           Productos frescos del mercado
         </span>
@@ -221,7 +221,7 @@ function Marca() {
       type="button"
       onClick={alternarPanel}
       // El nombre empieza por el texto visible (WCAG 2.5.3); con `aria-label` es idéntico en todos los navegadores.
-      aria-label="Mercado de Abastos: panel de categorías"
+      aria-label="Mercado Multivendedor: panel de categorías"
       aria-expanded={panel.expandido}
       aria-controls={panel.idControlado}
       title={panel.expandido ? "Ocultar categorías" : "Mostrar categorías"}

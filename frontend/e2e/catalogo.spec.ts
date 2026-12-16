@@ -83,7 +83,7 @@ async function preparar(page: Page) {
 }
 
 const panelLateral = (page: Page) => page.getByRole("complementary", { name: "Categorías" });
-const marca = (page: Page) => page.getByRole("button", { name: "Mercado de Abastos: panel de categorías" });
+const marca = (page: Page) => page.getByRole("button", { name: "Mercado Multivendedor: panel de categorías" });
 const primeraTarjeta = (page: Page) => page.getByRole("region", { name: /productos|Verduras|Frutas/ }).getByRole("link").first();
 const sinDesborde = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const topeDocumento = async (page: Page) => {
@@ -217,14 +217,14 @@ test.describe("Catálogo · el logotipo oculta y muestra la barra lateral (CA-CA
     await page.getByRole("heading", { name: "Producto 3", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/catalogo/${PRODUCTOS[2]!.id}$`));
     // Fuera del catálogo el logotipo vuelve a ser un enlace al inicio.
-    await expect(page.getByRole("link", { name: "Mercado de Abastos" })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("link", { name: "Mercado Multivendedor" })).toHaveAttribute("href", "/");
     await page.goBack();
     await expect(marca(page)).toHaveAttribute("aria-expanded", "false");
     await expect(panelLateral(page)).toHaveAttribute("inert", "");
 
     await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Inicio" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("link", { name: "Mercado de Abastos" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Mercado Multivendedor" })).toBeVisible();
   });
 });
 
