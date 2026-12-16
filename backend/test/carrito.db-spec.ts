@@ -87,7 +87,7 @@ describe('agregar, actualizar y quitar sobre PostgreSQL', () => {
     await agregar.ejecutar(cliente, { productoId, cantidad: 3 });
     await expect(agregar.ejecutar(cliente, { productoId, cantidad: 1 })).rejects.toThrow(StockInsuficienteCarritoError);
     const filas = await prisma.carritoItem.findMany({ where: { carrito: { usuarioId: cliente.id } } });
-    expect(filas.map((f) => f.cantidad)).toEqual([5]);
+    expect(filas.map((f) => Number(f.cantidad))).toEqual([5]);
   });
 
   it('quitar y vaciar eliminan filas y no afectan al carrito de otro cliente', async () => {
@@ -115,7 +115,7 @@ describe('concurrencia (RF15 · AC07)', () => {
     expect(fallos.every((f) => f.error instanceof StockInsuficienteCarritoError)).toBe(true);
     const filas = await prisma.carritoItem.findMany({ where: { carrito: { usuarioId: cliente.id } } });
     expect(filas).toHaveLength(1);
-    expect(filas[0]!.cantidad).toBe(12);
+    expect(Number(filas[0]!.cantidad)).toBe(12);
   });
 
   it('solicitudes simultáneas de un carrito nuevo crean un único carrito y no pierden ninguna suma', async () => {
@@ -126,7 +126,7 @@ describe('concurrencia (RF15 · AC07)', () => {
     expect(await prisma.carrito.count({ where: { usuarioId: cliente.id } })).toBe(1);
     const filas = await prisma.carritoItem.findMany({ where: { carrito: { usuarioId: cliente.id } } });
     expect(filas).toHaveLength(5);
-    expect(filas.every((f) => f.cantidad === 8)).toBe(true);
+    expect(filas.every((f) => Number(f.cantidad) === 8)).toBe(true);
   });
 
   it('muchos clientes compiten por el último producto: cada carrito puede tenerlo (la reserva real ocurre al pedir), sin errores inesperados', async () => {

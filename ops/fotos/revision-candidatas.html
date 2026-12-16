@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisión de fotografías candidatas · Mercado Multivendedor</title>
+<style>
+  :root { --tinta:#1f2a1c; --media:#4a5546; --suave:#6b7466; --borde:#e4e0d3; --fondo:#faf8f2; --ok:#2f6b2f; --no:#a3322a; --duda:#8a6100; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--tinta); background:var(--fondo); }
+  header { padding:24px clamp(16px,4vw,40px) 8px; max-width:1200px; margin:auto; }
+  h1 { font-size:1.5rem; margin:0 0 6px; }
+  header p { margin:4px 0; color:var(--media); max-width:75ch; }
+  .barra { position:sticky; top:0; z-index:2; background:var(--fondo); border-bottom:1px solid var(--borde); padding:10px clamp(16px,4vw,40px); display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+  .barra .cuenta { color:var(--media); font-variant-numeric:tabular-nums; }
+  button { font:inherit; border-radius:8px; border:1px solid var(--borde); background:#fff; padding:8px 14px; cursor:pointer; }
+  button.prim { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  main { max-width:1200px; margin:auto; padding:16px clamp(16px,4vw,40px) 64px; display:grid; gap:20px; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); }
+  article { background:#fff; border:1px solid var(--borde); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  article[data-decision="aprobada"] { border-color:var(--ok); box-shadow:0 0 0 2px var(--ok) inset; }
+  article[data-decision="rechazada"] { opacity:.7; }
+  .fotos { display:grid; grid-template-columns:1fr 132px; gap:8px; padding:8px; background:#f2efe6; }
+  .fotos figure { margin:0; }
+  .fotos img { display:block; width:100%; height:220px; object-fit:contain; background:#fff; border-radius:8px; }
+  .fotos .tarjeta img { height:99px; object-fit:cover; aspect-ratio:4/3; }
+  .fotos figcaption { font-size:11px; color:var(--suave); margin-top:4px; }
+  .datos { padding:12px 16px; display:grid; gap:6px; flex:1; }
+  .datos h2 { margin:0; font-size:1.1rem; }
+  dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:2px 10px; font-size:13px; }
+  dt { color:var(--suave); } dd { margin:0; }
+  .nota { font-size:13px; padding:8px 10px; border-radius:8px; background:#f6f3ea; }
+  .nota strong { display:block; font-size:12px; color:var(--media); }
+  fieldset { border:0; padding:0 16px 14px; margin:0; display:flex; gap:6px; flex-wrap:wrap; }
+  legend { font-size:12px; color:var(--suave); padding:0; margin-bottom:4px; }
+  fieldset label { border:1px solid var(--borde); border-radius:999px; padding:4px 12px; cursor:pointer; font-size:14px; }
+  fieldset input { margin:0 4px 0 0; }
+  label:has(input[value="aprobada"]:checked) { background:#e7f2e5; border-color:var(--ok); color:var(--ok); }
+  label:has(input[value="rechazada"]:checked) { background:#f8e6e4; border-color:var(--no); color:var(--no); }
+  label:has(input[value="dudas"]:checked) { background:#fbf0d9; border-color:var(--duda); color:var(--duda); }
+  textarea { margin:0 16px 16px; font:inherit; font-size:13px; border:1px solid var(--borde); border-radius:8px; padding:6px 8px; min-height:44px; resize:vertical; }
+  dialog { max-width:min(720px,92vw); border:1px solid var(--borde); border-radius:12px; }
+  dialog pre { white-space:pre-wrap; font-size:12px; background:#f6f3ea; padding:12px; border-radius:8px; max-height:60vh; overflow:auto; }
+  :focus-visible { outline:2px solid #2f6b2f; outline-offset:2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Revisión de fotografías candidatas</h1>
+  <p>Cada imagen procede de Wikimedia Commons y su licencia se verificó con la API de metadatos. Apruébela solo si representa
+  correctamente el producto. Todas se usarían rotuladas como <em>foto ilustrativa</em> y solo en la demostración local, nunca como
+  foto real de un producto de un comerciante. Las de licencia CC BY exigen mostrar el crédito.</p>
+  <p>La miniatura derecha muestra el recorte 4:3 de la tarjeta del catálogo. Las decisiones se guardan en este navegador;
+  al terminar, pulse «Exportar decisiones» y pegue el resultado en la conversación.</p>
+</header>
+<div class="barra">
+  <span class="cuenta" id="cuenta"></span>
+  <span><button type="button" id="limpiar">Borrar decisiones</button> <button type="button" class="prim" id="exportar">Exportar decisiones</button></span>
+</div>
+<main id="lista"></main>
+<dialog id="salida"><p>Copie este texto y péguelo en la conversación:</p><pre id="json"></pre><form method="dialog"><button>Cerrar</button></form></dialog>
+<script>
+const CANDIDATAS = [
+ {
+  "id": "c01",
+  "producto": "Palta fuerte",
+  "archivo": "Persea americana from Canadian supermarket.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Persea_americana_from_Canadian_supermarket.jpg",
+  "licencia": "CC0",
+  "autor": "Wilfredor",
+  "tamano": "7712x5141",
+  "observacion": "Palta entera; fondo a revisar",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Persea_americana_from_Canadian_supermarket.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Recomendable. Palta entera y en mitad sobre fondo blanco; se lee bien en el recorte 4:3 y permite recorte transparente."
+ },
+ {
+  "id": "c02",
+  "producto": "Plátano de seda",
+  "archivo": "Banana Fruit.JPG",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Banana_Fruit.JPG",
+  "licencia": "Public domain",
+  "autor": "ZooFari",
+  "tamano": "2413x1768",
+  "observacion": "Fondo claro, apto para recorte",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Banana_Fruit.JPG?width=640",
+  "credito": false,
+  "evaluacion": "Recomendable. Racimo sobre fondo blanco, nítido; mejor opción que c03 para la tarjeta."
+ },
+ {
+  "id": "c03",
+  "producto": "Plátano de seda",
+  "archivo": "Bunch of bananas on sale.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Bunch_of_bananas_on_sale.jpg",
+  "licencia": "CC0",
+  "autor": "Wilfredor",
+  "tamano": "4165x2767",
+  "observacion": "Racimo en venta",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Bunch_of_bananas_on_sale.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Aceptable como alternativa. Escena de mercado con mucho fondo; en la tarjeta pierde protagonismo el producto."
+ },
+ {
+  "id": "c04",
+  "producto": "Limón sutil",
+  "archivo": "Citrus aurantifolia.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Citrus_aurantifolia.jpg",
+  "licencia": "CC BY 4.0",
+  "autor": "AlexandreAssatiani",
+  "tamano": "3024x4032",
+  "observacion": "Especie correcta (lima ácida)",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Citrus_aurantifolia.jpg?width=640",
+  "credito": true,
+  "evaluacion": "No recomendable. Se ve sobre todo el árbol y las hojas; el limón apenas aparece y no representa el producto que se vende."
+ },
+ {
+  "id": "c05",
+  "producto": "Mandarina",
+  "archivo": "Mandarin fruit on white background.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Mandarin_fruit_on_white_background.jpg",
+  "licencia": "Public domain",
+  "autor": "Paolo Neo",
+  "tamano": "2048x1536",
+  "observacion": "Fondo blanco, apto para recorte",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Mandarin_fruit_on_white_background.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Recomendable. Mandarina aislada sobre blanco; apta para recorte transparente."
+ },
+ {
+  "id": "c06",
+  "producto": "Tomate italiano",
+  "archivo": "Solanum lycopersicum 'Roma' (tomato), fruit (SaatPilot).jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Solanum_lycopersicum_%27Roma%27_(tomato),_fruit_(SaatPilot).jpg",
+  "licencia": "CC BY 4.0",
+  "autor": "Steffen Bauer (www.saatpilot.de)",
+  "tamano": "1086x1448",
+  "observacion": "Variedad Roma",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Solanum_lycopersicum_%27Roma%27_%28tomato%29%2C_fruit_%28SaatPilot%29.jpg?width=640",
+  "credito": true,
+  "evaluacion": "Aceptable con reservas. Tomates Roma rojos todavía en la planta; representa la variedad, pero no el producto como se vende."
+ },
+ {
+  "id": "c07",
+  "producto": "Tomate italiano",
+  "archivo": "Midnight Roma tomatoes - Arlington, MA.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Midnight_Roma_tomatoes_-_Arlington,_MA.jpg",
+  "licencia": "CC0",
+  "autor": "Daderot",
+  "tamano": "4032x2268",
+  "observacion": "Variedad Roma, en mercado",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Midnight_Roma_tomatoes_-_Arlington%2C_MA.jpg?width=640",
+  "credito": false,
+  "evaluacion": "No recomendable. Es una variedad morada u oscura («Midnight Roma»): el comprador esperaría un tomate italiano rojo."
+ },
+ {
+  "id": "c08",
+  "producto": "Cebolla roja",
+  "archivo": "CSA-Red-Spring-Onions.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:CSA-Red-Spring-Onions.jpg",
+  "licencia": "Public domain",
+  "autor": "Evan-Amos",
+  "tamano": "5550x3690",
+  "observacion": "Cebolla china roja, no cebolla roja de bulbo: parcial",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/CSA-Red-Spring-Onions.jpg?width=640",
+  "credito": false,
+  "evaluacion": "No recomendable. Es cebolla china (de tallo), no cebolla roja de bulbo."
+ },
+ {
+  "id": "c09",
+  "producto": "Camote amarillo",
+  "archivo": "Sweet Potatos.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Sweet_Potatos.jpg",
+  "licencia": "CC0",
+  "autor": "စာကလေး SarKaLay",
+  "tamano": "4000x2992",
+  "observacion": "Camote entero",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Sweet_Potatos.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Aceptable con reservas. Camotes enteros en un recipiente azul; la piel rosada no confirma que sea camote amarillo."
+ },
+ {
+  "id": "c10",
+  "producto": "Lenteja bebé",
+  "archivo": "Lens culinaris seeds.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Lens_culinaris_seeds.jpg",
+  "licencia": "Public domain",
+  "autor": "Rainer Zenz at German Wikipedia",
+  "tamano": "1107x1367",
+  "observacion": "Lenteja (no «bebé»): ilustrativa",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Lens_culinaris_seeds.jpg?width=640",
+  "credito": false,
+  "evaluacion": "No recomendable. Mezcla de lentejas de varios colores; no representa «lenteja bebé»."
+ },
+ {
+  "id": "c11",
+  "producto": "Lenteja bebé",
+  "archivo": "Red lentils (1).jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Red_lentils_(1).jpg",
+  "licencia": "CC0",
+  "autor": "Fumikas Sagisavas",
+  "tamano": "3000x3000",
+  "observacion": "Lenteja roja: solo ilustrativa",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Red_lentils_%281%29.jpg?width=640",
+  "credito": false,
+  "evaluacion": "No recomendable para este producto. Es lenteja roja partida (textura de fondo), otro producto."
+ },
+ {
+  "id": "c12",
+  "producto": "Arroz extra",
+  "archivo": "Raw White Rice.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Raw_White_Rice.jpg",
+  "licencia": "CC0",
+  "autor": "Uthman salma",
+  "tamano": "3024x4032",
+  "observacion": "Arroz blanco crudo",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Raw_White_Rice.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Aceptable. Arroz blanco crudo en un vaso; bajo contraste sobre gris, pero correcto."
+ },
+ {
+  "id": "c13",
+  "producto": "Huevos rosados",
+  "archivo": "White-&-Brown-Eggs.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:White-%26-Brown-Eggs.jpg",
+  "licencia": "Public domain",
+  "autor": "Evan-Amos",
+  "tamano": "3580x1760",
+  "observacion": "Fondo blanco (Evan-Amos)",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/White-%26-Brown-Eggs.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Aceptable con reservas. Un huevo rosado y uno blanco; el blanco no corresponde a «huevos rosados»."
+ },
+ {
+  "id": "c14",
+  "producto": "Huevos rosados",
+  "archivo": "6-Pack-Chicken-Eggs.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:6-Pack-Chicken-Eggs.jpg",
+  "licencia": "Public domain",
+  "autor": "Evan-Amos",
+  "tamano": "4212x2560",
+  "observacion": "Fondo blanco (Evan-Amos)",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/6-Pack-Chicken-Eggs.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Aceptable con reservas. Envase con huevos blancos y marrones mezclados; c13 se recorta mejor."
+ },
+ {
+  "id": "c15",
+  "producto": "Pechuga de pollo",
+  "archivo": "Raw chicken slices.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Raw_chicken_slices.jpg",
+  "licencia": "CC0",
+  "autor": "kakyusei",
+  "tamano": "3888x2592",
+  "observacion": "Pollo crudo en filetes",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Raw_chicken_slices.jpg?width=640",
+  "credito": false,
+  "evaluacion": "Recomendable. Pechuga cruda en filetes; correcta para la tarjeta."
+ },
+ {
+  "id": "c16",
+  "producto": "Bonito fresco",
+  "archivo": "Euthynnus alletteratus USA.jpg",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Euthynnus_alletteratus_USA.jpg",
+  "licencia": "CC BY 4.0",
+  "autor": "robbieedun",
+  "tamano": "2048x1672",
+  "observacion": "Otra especie (bacoreta), no el bonito peruano: solo ilustrativa",
+  "miniatura": "https://commons.wikimedia.org/wiki/Special:FilePath/Euthynnus_alletteratus_USA.jpg?width=640",
+  "credito": true,
+  "evaluacion": "No recomendable. Otra especie (bacoreta) y aparece una persona sosteniéndola; no conviene como foto de producto."
+ }
+];
+const CLAVE = 'revision-fotos-candidatas-v1';
+const guardadas = JSON.parse(localStorage.getItem(CLAVE) || '{}');
+const lista = document.getElementById('lista');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function pintar() {
+  lista.innerHTML = CANDIDATAS.map((c) => {
+    const d = guardadas[c.id] || {};
+    return `<article data-decision="${esc(d.decision || '')}" aria-labelledby="t-${c.id}">
+      <div class="fotos">
+        <figure><img src="${esc(c.miniatura)}" alt="${esc(c.archivo)}" loading="lazy" referrerpolicy="no-referrer"><figcaption>Imagen completa</figcaption></figure>
+        <figure class="tarjeta"><img src="${esc(c.miniatura)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>Recorte de tarjeta 4:3</figcaption></figure>
+      </div>
+      <div class="datos">
+        <h2 id="t-${c.id}">${esc(c.producto)}</h2>
+        <dl>
+          <dt>Archivo</dt><dd><a href="${esc(c.pagina)}" target="_blank" rel="noopener">${esc(c.archivo)}</a></dd>
+          <dt>Licencia</dt><dd>${esc(c.licencia)}${c.credito ? ' · requiere crédito' : ''}</dd>
+          <dt>Autor</dt><dd>${esc(c.autor)}</dd>
+          <dt>Tamaño</dt><dd>${esc(c.tamano)} px</dd>
+        </dl>
+        <p class="nota"><strong>Observación del inventario</strong>${esc(c.observacion)}</p>
+        ${c.evaluacion ? `<p class="nota"><strong>Evaluación preliminar (asistente)</strong>${esc(c.evaluacion)}</p>` : ''}
+      </div>
+      <fieldset><legend>Decisión</legend>
+        ${[['aprobada', 'Aprobar'], ['rechazada', 'Rechazar'], ['dudas', 'Tengo dudas']].map(([v, t]) =>
+          `<label><input type="radio" name="d-${c.id}" value="${v}" ${d.decision === v ? 'checked' : ''}>${t}</label>`).join('')}
+      </fieldset>
+      <textarea aria-label="Nota sobre ${esc(c.producto)}" data-id="${c.id}" placeholder="Nota opcional">${esc(d.nota || '')}</textarea>
+    </article>`;
+  }).join('');
+  contar();
+}
+function contar() {
+  const v = Object.values(guardadas);
+  document.getElementById('cuenta').textContent = `${CANDIDATAS.length} candidatas · ${v.filter((x) => x.decision === 'aprobada').length} aprobadas · ${v.filter((x) => x.decision === 'rechazada').length} rechazadas · ${CANDIDATAS.length - v.filter((x) => x.decision).length} sin decidir`;
+}
+const guardar = () => { localStorage.setItem(CLAVE, JSON.stringify(guardadas)); contar(); };
+lista.addEventListener('change', (e) => {
+  const m = e.target.name && e.target.name.match(/^d-(c\d+)$/);
+  if (!m) return;
+  guardadas[m[1]] = { ...(guardadas[m[1]] || {}), decision: e.target.value };
+  e.target.closest('article').dataset.decision = e.target.value;
+  guardar();
+});
+lista.addEventListener('input', (e) => {
+  if (e.target.tagName !== 'TEXTAREA') return;
+  const id = e.target.dataset.id;
+  guardadas[id] = { ...(guardadas[id] || {}), nota: e.target.value };
+  guardar();
+});
+document.getElementById('exportar').onclick = () => {
+  const r = CANDIDATAS.map((c) => ({ id: c.id, producto: c.producto, archivo: c.archivo, decision: guardadas[c.id]?.decision || 'sin decidir', nota: guardadas[c.id]?.nota || undefined }));
+  document.getElementById('json').textContent = JSON.stringify(r, null, 1);
+  document.getElementById('salida').showModal();
+};
+document.getElementById('limpiar').onclick = () => { if (confirm('¿Borrar todas las decisiones de este navegador?')) { for (const k in guardadas) delete guardadas[k]; guardar(); pintar(); } };
+pintar();
+</script>
+</body>
+</html>

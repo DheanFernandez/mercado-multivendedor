@@ -35,6 +35,36 @@ describe("ComprarProducto · cliente (CA-F1)", () => {
     expect(screen.getByRole("link", { name: "Ver mi carrito" })).toHaveAttribute("href", "/carrito");
   });
 
+  it("por kilogramo admite 0.25, 1.5 (también con coma) y 10.5; los botones mueven de un cuarto en un cuarto", async () => {
+    m.agregarAlCarrito.mockResolvedValue(carritoTresPuestos());
+    render(<ComprarProducto productoId={ID} unidadVenta="KILOGRAMO" />);
+    const campo = screen.getByLabelText("Cantidad");
+    for (const [texto, esperado] of [["1,5", 1.5], ["0.25", 0.25], ["10.5", 10.5]] as const) {
+      await userEvent.clear(campo);
+      await userEvent.type(campo, texto);
+      await userEvent.click(screen.getByRole("button", { name: "Agregar al carrito" }));
+      expect(m.agregarAlCarrito).toHaveBeenLastCalledWith(ID, esperado);
+    }
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "1");
+    await userEvent.click(screen.getByRole("button", { name: "Aumentar cantidad" }));
+    expect(campo).toHaveValue("1.25");
+    await userEvent.click(screen.getByRole("button", { name: "Disminuir cantidad" }));
+    await userEvent.click(screen.getByRole("button", { name: "Disminuir cantidad" }));
+    expect(campo).toHaveValue("0.75");
+    expect(screen.getByText(/puede usar decimales/)).toBeInTheDocument();
+  });
+
+  it("por manojo no admite fracciones", async () => {
+    render(<ComprarProducto productoId={ID} unidadVenta="MANOJO" />);
+    const campo = screen.getByLabelText("Cantidad");
+    await userEvent.clear(campo);
+    await userEvent.type(campo, "1.5");
+    await userEvent.click(screen.getByRole("button", { name: "Agregar al carrito" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no admite decimales/);
+    expect(m.agregarAlCarrito).not.toHaveBeenCalled();
+  });
+
   it("una cantidad inválida no se envía y se explica", async () => {
     render(<ComprarProducto productoId={ID} />);
     const campo = screen.getByLabelText("Cantidad");

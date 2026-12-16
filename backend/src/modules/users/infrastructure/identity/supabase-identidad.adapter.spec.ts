@@ -46,6 +46,13 @@ describe('SupabaseIdentidadAdapter', () => {
     await expect(new SupabaseIdentidadAdapter(config(), fn).registrar('a@b.co', 'clave-segura-1')).rejects.toBeInstanceOf(clase);
   });
 
+  it('el límite de correos de Supabase (429) se explica como tal, no como un error de configuración', async () => {
+    for (const [status, cuerpo] of [[429, { error_code: 'over_email_send_rate_limit' }], [429, {}], [400, { error_code: 'over_request_rate_limit' }]] as const) {
+      const { fn } = http(status, cuerpo);
+      await expect(new SupabaseIdentidadAdapter(config(), fn).registrar('a@b.co', 'clave-segura-1')).rejects.toThrow(/límite de correos/);
+    }
+  });
+
   it('invitar y eliminar usan la clave de servicio (solo backend)', async () => {
     const inv = http(200, { id: 'inv-1' });
     await expect(new SupabaseIdentidadAdapter(config(), inv.fn).invitar('a@b.co')).resolves.toEqual({ authId: 'inv-1' });

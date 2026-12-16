@@ -30,12 +30,15 @@ export interface PuestoParaProductos {
   nombre: string;
   operativo: boolean;
   usuarioIdTitular: string;
+  /** Usuarios TRABAJADOR_PUESTO asignados (solo lectura de productos). */
+  usuarioIdsTrabajadores: string[];
 }
 
 /** Puerto hacia el módulo Comerciantes y puestos (el adaptador usa su API pública). */
 export interface PuestoConsultaPort {
   obtener(puestoId: string): Promise<PuestoParaProductos | null>;
   idsDeTitular(usuarioId: string): Promise<string[]>;
+  idsDeTrabajador(usuarioId: string): Promise<string[]>;
 }
 
 export const CATEGORIA_REPOSITORY = Symbol('CATEGORIA_REPOSITORY');

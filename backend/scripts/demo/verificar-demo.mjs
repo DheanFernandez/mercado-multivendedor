@@ -88,7 +88,7 @@ export async function verificarApi(base, { firmarToken, origenImagenes, fotos = 
     const ruta = fotos.get(d.id);
     if (!ruta) return imgs.length !== 0;
     const url = imgs[0]?.url ?? '';
-    return imgs.length !== 1 || url !== `${origen}/${ruta}` || url.includes('/storage/v1/object/public/') || imgs[0].textoAlternativo !== d.nombre;
+    return imgs.length !== 1 || url !== `${origen}/${ruta}` || url.includes('/storage/v1/object/public/') || imgs[0].textoAlternativo !== `${d.nombre} (foto ilustrativa)`;
   });
   const ejemplo = lista.find((p) => p.imagenes.length > 0)?.imagenes[0]?.url;
   comprobar(

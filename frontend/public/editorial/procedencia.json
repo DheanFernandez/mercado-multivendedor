@@ -1,0 +1,44 @@
+[
+  {
+    "archivo": "banner-temporada.webp",
+    "titulo": "Radishes and spring onions displayed for sale at a market produce stall",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Radishes_and_spring_onions_displayed_for_sale_at_a_market_produce_stall.jpg",
+    "cambios": "recorte 16:9 (sin los carteles superiores), reducida a 1920 × 1080 y convertida a WebP",
+    "licencia": "CC BY 2.0",
+    "urlLicencia": "https://creativecommons.org/licenses/by/2.0",
+    "autor": "Shixart1985",
+    "obtenidaEl": "2026-12-01",
+    "ilustrativa": true,
+    "sha256Archivo": "fbd168875b0f01880c480bdfa521e3d336d6bf9ed0890b10864ad29eb753f57e",
+    "origen": "e4.jpg",
+    "sha256Original": "350a3f7b3a24c5190f11376371125a58c0706350e7b55e950fff52740dbff7ba"
+  },
+  {
+    "archivo": "banner-hogar.webp",
+    "titulo": "Produce stand displays vegetables and fruit at an indoor market",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Produce_stand_displays_vegetables_and_fruit_at_an_indoor_market.jpg",
+    "cambios": "recorte 16:9, reducida a 1920 × 1080 y convertida a WebP",
+    "licencia": "CC BY 2.0",
+    "urlLicencia": "https://creativecommons.org/licenses/by/2.0",
+    "autor": "Shixart1985",
+    "obtenidaEl": "2026-12-01",
+    "ilustrativa": true,
+    "sha256Archivo": "b0119779adc96c882dc76c7a62c83023d915041d65096092905ec6ba40a7b1d6",
+    "origen": "e3.jpg",
+    "sha256Original": "f91d48193766b7a0f3f722d8b8388bd9f423c60f32d43e216007386125d9bcd8"
+  },
+  {
+    "archivo": "login-puesto.webp",
+    "titulo": "Produce stall displays eggplants cucumbers and citrus at a market",
+    "paginaOrigen": "https://commons.wikimedia.org/wiki/File:Produce_stall_displays_eggplants_cucumbers_and_citrus_at_a_market.jpg",
+    "cambios": "recorte vertical (sin los carteles superiores), reducida a 1000 × 1140 y convertida a WebP",
+    "licencia": "CC BY 2.0",
+    "urlLicencia": "https://creativecommons.org/licenses/by/2.0",
+    "autor": "Shixart1985",
+    "obtenidaEl": "2026-12-01",
+    "ilustrativa": true,
+    "sha256Archivo": "7929c48c2c70be3f8713d0eddeef1f49cb2dafa89b7f0395ab5832bb710e0809",
+    "origen": "e1.jpg",
+    "sha256Original": "16779b1b639c22ef986efb74a4fd15532ea44ccfe4b436714f96ba8b2f9cbed4"
+  }
+]

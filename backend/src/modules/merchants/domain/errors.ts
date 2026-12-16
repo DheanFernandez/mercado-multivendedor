@@ -35,3 +35,13 @@ export class CodigoPuestoDuplicadoError extends ErrorDeConflicto {
     super('Ya existe un puesto con ese código.');
   }
 }
+export class UsuarioNoEsTrabajadorError extends ErrorDeValidacion {
+  constructor() {
+    super('El usuario debe estar activo y tener el rol TRABAJADOR_PUESTO.');
+  }
+}
+export class AsignacionNoEncontradaError extends ErrorNoEncontrado {
+  constructor() {
+    super('El trabajador no está asignado a este puesto.');
+  }
+}

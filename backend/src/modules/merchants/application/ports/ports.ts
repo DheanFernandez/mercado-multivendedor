@@ -19,6 +19,16 @@ export interface PuestoRepository {
   listar(opciones: { comercianteId?: string; limite: number; desplazamiento: number }): Promise<Puesto[]>;
 }
 
+/** Asignaciones de usuarios TRABAJADOR_PUESTO a puestos (tabla puesto_trabajadores). */
+export interface AsignacionTrabajadorRepository {
+  /** Idempotente: asignar dos veces el mismo usuario al mismo puesto no duplica ni falla. */
+  asignar(c: { puestoId: string; usuarioId: string; asignadoPorId: string }): Promise<{ puestoId: string; usuarioId: string; asignadoPorId: string; creadoEn: Date }>;
+  /** Devuelve false si la asignación no existía. */
+  retirar(puestoId: string, usuarioId: string): Promise<boolean>;
+  listarPorPuesto(puestoId: string): Promise<{ usuarioId: string; asignadoPorId: string; creadoEn: Date }[]>;
+  idsPuestosDeTrabajador(usuarioId: string): Promise<string[]>;
+}
+
 /** Puerto hacia el módulo de usuarios (el adaptador usa su API pública). */
 export interface UsuarioConsultaPort {
   obtenerResumen(id: string): Promise<{ id: string; rol: Rol; activo: boolean } | null>;
@@ -26,4 +36,5 @@ export interface UsuarioConsultaPort {
 
 export const COMERCIANTE_REPOSITORY = Symbol('COMERCIANTE_REPOSITORY');
 export const PUESTO_REPOSITORY = Symbol('PUESTO_REPOSITORY');
+export const ASIGNACION_TRABAJADOR_REPOSITORY = Symbol('ASIGNACION_TRABAJADOR_REPOSITORY');
 export const USUARIO_CONSULTA_PORT = Symbol('USUARIO_CONSULTA_PORT');

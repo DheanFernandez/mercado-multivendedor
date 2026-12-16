@@ -5,7 +5,7 @@ import type { LineaCarrito } from "@/lib/tipos";
 
 const linea = (p: Partial<LineaCarrito>): LineaCarrito => ({
   productoId: "p", nombre: "Mango", unidadVenta: "KILOGRAMO", presentacion: null, cantidad: 2,
-  precioUnitario: "6.50", subtotal: "13.00", estado: "OK", disponible: 10, ...p,
+  precioUnitario: "6.50", subtotal: "13.00", precioLista: null, promocion: null, esRegalo: false, estado: "OK", disponible: 10, ...p,
 });
 
 describe("validarCantidad (CA-F4)", () => {
@@ -55,7 +55,7 @@ describe("textoEstadoLinea (CA-F6)", () => {
     expect(textoEstadoLinea(linea({}))).toBeNull();
   });
   it("stock insuficiente indica cuántas quedan; con 0, «Agotado»", () => {
-    expect(textoEstadoLinea(linea({ estado: "STOCK_INSUFICIENTE", disponible: 3 }))).toBe("Quedan 3");
+    expect(textoEstadoLinea(linea({ estado: "STOCK_INSUFICIENTE", disponible: 3 }))).toBe("Quedan 3 kg");
     expect(textoEstadoLinea(linea({ estado: "STOCK_INSUFICIENTE", disponible: 0 }))).toBe("Agotado");
   });
   it("producto no disponible", () => {

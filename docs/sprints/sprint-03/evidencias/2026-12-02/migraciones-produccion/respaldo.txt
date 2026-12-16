@@ -1,0 +1,8 @@
+# Respaldo previo a las migraciones
+
+Servidor: PostgreSQL 17.12. Cliente: pg_dump 17.12 (Docker, imagen postgres:17). Conexion: sesion 5432 con sslmode=verify-full (URL no registrada).
+Comando: pg_dump --schema=public -Fc --no-owner --no-privileges
+Archivo: D:\2026_II\respaldos-mercado\supabase-public-2026-12-02-antes-migrar.dump (fuera del repositorio)
+Tamano: 35522 bytes
+SHA-256: f818b9320b51bd6fa7fbdf722f9c4e6b529399e9dbc3bf12074233f629943720
+pg_restore --list: 92 entradas, 12 tablas con TABLE DATA (las 12 tablas de public), formato CUSTOM, creado 2026-12-03 00:36 UTC

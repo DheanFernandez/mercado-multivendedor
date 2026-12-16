@@ -1,0 +1,96 @@
+{
+  "estado": "SIN VERIFICAR",
+  "aviso": "Autoría y licencia sin verificar. SOLO vista previa local en desarrollo: no incorporar a ningún despliegue público hasta confirmar los permisos. Las imágenes viven en esta carpeta, que Git ignora (solo se versiona este registro).",
+  "origen": "Aportadas por el responsable del proyecto en la conversación del 02/12/2026. El archivo escenarios_mercado_multivendedor.zip y su manifiesto no se recibieron: los nombres siguen la lista del responsable y las etiquetas descriptivas son del equipo, no del autor.",
+  "observacionGeneral": "Varias imágenes tienen aspecto de generación digital (por ejemplo la 03 y la 05). Confirme si son fotografías reales o imágenes generadas y rotúlelas como corresponda; en la interfaz se muestran como «imagen ilustrativa», nunca como fotos de productos de un puesto.",
+  "imagenes": [
+    {
+      "archivo": "01-verduras-frescas.webp",
+      "etiqueta": "Verduras frescas",
+      "descripcion": "Puesto con coliflores, zanahorias, pimientos rojos, pepinos y hortalizas de hoja.",
+      "dimensiones": "853 × 1280",
+      "sha256": "10915c055dd77608adb5ab11c1d0a22de30076bd375c26ad03c6dbfe1c92553a",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "02-frutas-mercado.webp",
+      "etiqueta": "Frutas de calidad",
+      "descripcion": "Puesto con plátanos, arándanos, sandía, paltas, manzanas verdes y naranjas.",
+      "dimensiones": "736 × 1308",
+      "sha256": "14ee927ad548efecb18fb20bf547d2d6cacf00a01747a04093b0f9231154f07e",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "03-canasta-variedad.webp",
+      "etiqueta": "Variedad de productos",
+      "descripcion": "Canasta de mimbre rodeada de verduras, frutas y hongos.",
+      "dimensiones": "1024 × 1024",
+      "sha256": "a382aea1f13d2abe10c4312ecf2954d96138e7b45d23cadb14fb6b8c8afc087c",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "04-verduras-con-margaritas.webp",
+      "etiqueta": "Referencia (no integrada)",
+      "descripcion": "Verduras sobre una mesa de madera con margaritas. Tiene una MARCA DE AGUA visible (texto en cirílico, «Шедеврум»): no usar sin confirmar su origen.",
+      "dimensiones": "640 × 1120",
+      "sha256": "16b02ce2f2773397fa346e24e8d5e6a5849f32cfa085be8372427809e80e5d62",
+      "enCarrusel": false,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "05-abarrotes-empacados.webp",
+      "etiqueta": "Referencia (no integrada)",
+      "descripcion": "Abarrotes empacados. Muestra MARCAS COMERCIALES visibles (Royal, Maggi, Campbell’s, Heinz…) con textos deformados: no usar.",
+      "dimensiones": "736 × 1104",
+      "sha256": "751d7816f22a3638d3742ccdc6c52eb52ffa7855987bfe07bf09dfa143d9ca0f",
+      "enCarrusel": false,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "06-menestras-granos.webp",
+      "etiqueta": "Menestras y granos",
+      "descripcion": "Lentejas, frejoles, garbanzos y arvejas sobre madera.",
+      "dimensiones": "736 × 736",
+      "sha256": "5c98f1537475bdd503898627f98f48228e142f337487d973f3dbd6007f4875cc",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "07-frutas-mesa-madera.webp",
+      "etiqueta": "Frutas frescas",
+      "descripcion": "Paltas, mangos, uvas, manzanas, guayaba, naranja y limones sobre una mesa de madera con fondo verde desenfocado. Aspecto de generación digital.",
+      "dimensiones": "1536 × 1024",
+      "sha256": "786336cddcdbd9f0cc3cc6c7c852d6754674dfb5d0da764e95798d9afef0f025",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    },
+    {
+      "archivo": "08-puesto-frutas-luz.webp",
+      "etiqueta": "Puesto de frutas",
+      "descripcion": "Puesto de mercado con plátanos, manzanas, uvas, naranjas y paltas, con luz cálida de fondo. Tiene un cartel de pizarra con una cifra (parte alta derecha) que NO se puede dejar fuera con el encuadre del hero: conviene retocarla o sustituirla antes de cualquier uso público. Aspecto de generación digital.",
+      "dimensiones": "1200 × 720",
+      "sha256": "9385089b2356f8537816126dcc7e857f2d03101f044dfd744bd6d5889bd43f53",
+      "enCarrusel": true,
+      "autoria": "Sin verificar",
+      "licencia": "Sin verificar",
+      "verificada": false
+    }
+  ]
+}

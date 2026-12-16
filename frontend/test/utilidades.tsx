@@ -3,7 +3,7 @@ import type { Carrito, LineaCarrito } from "@/lib/tipos";
 
 export const linea = (p: Partial<LineaCarrito> = {}): LineaCarrito => ({
   productoId: "00000000-0000-4000-8000-000000000501", nombre: "Mango", unidadVenta: "KILOGRAMO", presentacion: null,
-  cantidad: 3, precioUnitario: "6.50", subtotal: "19.50", estado: "OK", disponible: 10, ...p,
+  cantidad: 3, precioUnitario: "6.50", subtotal: "19.50", precioLista: null, promocion: null, esRegalo: false, estado: "OK", disponible: 10, ...p,
 });
 
 export const PUESTOS = {

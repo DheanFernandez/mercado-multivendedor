@@ -75,6 +75,16 @@ export const CLIENTE_PRUEBA = {
   authId: 'd3e000c1-0000-4000-8000-000000000001',
 };
 
+/**
+ * Cuentas SOLO para las pruebas de navegador con sesiones locales (`api-local`): no las crea `seed` ni las cuenta
+ * `verificar`. Sus authId no existen en Supabase; solo se autentican con tokens firmados por el emisor local. El
+ * trabajador queda asignado al primer puesto. `limpiar` las elimina.
+ */
+export const CUENTAS_SESION_LOCAL = [
+  { id: ID.usuario(901), email: `admin.local@${DOMINIO_CORREO}`, nombres: 'Administración', apellidos: 'Local', rol: 'ADMINISTRADOR', authId: 'd3e000ca-0000-4000-8000-000000000001' },
+  { id: ID.usuario(902), email: `trabajador.local@${DOMINIO_CORREO}`, nombres: 'Teo', apellidos: 'Trabajador', rol: 'TRABAJADOR_PUESTO', authId: 'd3e000cb-0000-4000-8000-000000000001' },
+];
+
 // [nombre, precio (S/), unidad, categoría, presentación, descripción, stock inicial]
 const PRODUCTOS_POR_PUESTO = {
   'DEMO-A1': [

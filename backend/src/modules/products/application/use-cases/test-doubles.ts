@@ -35,6 +35,7 @@ export class PuestosFalsos implements PuestoConsultaPort {
   constructor(readonly puestos: Record<string, PuestoParaProductos> = {}) {}
   async obtener(id: string) { return this.puestos[id] ?? null; }
   async idsDeTitular(usuarioId: string) { return Object.values(this.puestos).filter((p) => p.usuarioIdTitular === usuarioId).map((p) => p.id); }
+  async idsDeTrabajador(usuarioId: string) { return Object.values(this.puestos).filter((p) => (p.usuarioIdsTrabajadores ?? []).includes(usuarioId)).map((p) => p.id); }
 }
 
 export class AlmacenEnMemoria implements AlmacenArchivos {

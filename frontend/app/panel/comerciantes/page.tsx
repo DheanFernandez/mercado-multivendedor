@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Acceso } from "@/components/panel/Acceso";
-import { Aviso, Cargando, Contenedor, Entrada, Paginacion, Seleccion, claseBoton, totalPaginasEstimado } from "@/components/comun";
-import { actualizarComerciante, cambiarEstadoComerciante, invitarUsuario, listarComerciantes, listarUsuarios, registrarComerciante } from "@/lib/api";
+import type { Miga } from "@/components/NavegacionRuta";
+import { rutaPanel } from "@/lib/panel";
+
+const RUTA: Miga[] = [{ texto: "Comerciantes" }];
+import { Aviso, Cargando, Contenedor, Entrada, Paginacion, claseBoton, totalPaginasEstimado } from "@/components/comun";
+import { actualizarComerciante, cambiarEstadoComerciante, cambiarRolUsuario, invitarUsuario, listarComerciantes, listarUsuarios, registrarComerciante } from "@/lib/api";
 import { mensajeError, useCarga } from "@/lib/hooks";
+import type { Perfil } from "@/lib/tipos";
 
 const LIMITE = 10;
 
 export default function PanelComerciantes() {
   return (
-    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes">
+    <Acceso roles={["ADMINISTRADOR"]} titulo="Comerciantes" ruta={RUTA}>
       {() => <Gestion />}
     </Acceso>
   );
@@ -38,7 +43,8 @@ function Gestion() {
   const error = usuarios.error ?? todos.error ?? tabla.error;
   const porId = new Map((usuarios.datos ?? []).map((u) => [u.id, u]));
   const conPerfil = new Set((todos.datos ?? []).map((c) => c.usuarioId));
-  const sinPerfil = (usuarios.datos ?? []).filter((u) => u.rol === "COMERCIANTE" && !conPerfil.has(u.id));
+  // Cuentas activas que pueden convertirse en comerciante: clientes, o comerciantes a los que les falta el perfil.
+  const candidatos = (usuarios.datos ?? []).filter((u) => u.estado === "ACTIVO" && (u.rol === "CLIENTE" || u.rol === "COMERCIANTE") && !conPerfil.has(u.id));
 
   async function operar(accion: () => Promise<unknown>, ok: string) {
     setOcupado(true);
@@ -92,15 +98,30 @@ function Gestion() {
     }
   }
 
-  async function registrarPerfil(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const formulario = e.currentTarget;
-    const d = new FormData(formulario);
-    const ok = await operar(
-      () => registrarComerciante({ usuarioId: String(d.get("usuarioId")), nombreComercial: String(d.get("nombreComercial")).trim() }),
-      "Perfil de comerciante registrado. Ahora puede asignarle un puesto en «Puestos».",
-    );
-    if (ok) formulario.reset();
+  /**
+   * Convierte una cuenta existente en comerciante: rol COMERCIANTE (si hace falta) y perfil comercial con su nombre.
+   * No crea puesto: el puesto se da de alta después en «Puestos». El servidor autoriza cada paso (solo administrador).
+   */
+  async function asignarComerciante(u: Perfil) {
+    setOcupado(true);
+    setMensaje(null);
+    const hecho: string[] = [];
+    try {
+      if (u.rol !== "COMERCIANTE") {
+        await cambiarRolUsuario(u.id, "COMERCIANTE");
+        hecho.push("rol Comerciante asignado");
+      }
+      const nombreComercial = `${u.nombres} ${u.apellidos}`.trim().slice(0, 150);
+      await registrarComerciante({ usuarioId: u.id, nombreComercial });
+      hecho.push("perfil comercial creado");
+      setMensaje({ tipo: "ok", texto: `${nombreComercial} ya es comerciante. Puede crear su puesto desde «Puestos».` });
+    } catch (err) {
+      const parcial = hecho.length ? ` Quedó hecho: ${hecho.join(" y ")}.` : "";
+      setMensaje({ tipo: "error", texto: `${mensajeError(err)}${parcial}` });
+    } finally {
+      setOcupado(false);
+      recargar();
+    }
   }
 
   async function guardarNombre(e: FormEvent<HTMLFormElement>, id: string) {
@@ -109,38 +130,25 @@ function Gestion() {
     await operar(() => actualizarComerciante(id, { nombreComercial: nombre }), "Nombre comercial actualizado.");
   }
 
-  const tarjeta = "rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900";
+  const tarjeta = "rounded-xl border border-crema-200 bg-white p-5";
 
   return (
-    <Contenedor titulo="Comerciantes" acciones={<><Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link><Link href="/panel" className={claseBoton("secundario")}>← Administración</Link></>}>
+    <Contenedor titulo="Comerciantes" ruta={rutaPanel("ADMINISTRADOR", RUTA)} acciones={<Link href="/panel/puestos" className={claseBoton("secundario")}>Puestos</Link>}>
       {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
       {mensaje && <div className="mb-4"><Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso></div>}
 
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
-        <section className={tarjeta} aria-labelledby="t-perfil">
-          <h2 id="t-perfil" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Usuarios comerciantes sin perfil</h2>
-          <p className="mb-4 text-sm text-zinc-500">
-            Registre el perfil comercial de un usuario con rol Comerciante. Para convertir una cuenta existente en comerciante, cambie su rol en <Link href="/panel/usuarios" className="underline">Usuarios</Link>.
+        <section className={tarjeta} aria-labelledby="t-asignar">
+          <h2 id="t-asignar" className="mb-1 text-lg font-medium text-tinta">Asignar comerciante a una cuenta</h2>
+          <p className="mb-4 text-sm text-tinta-suave">
+            La persona crea antes su cuenta en «Crear cuenta». Con el botón pasa a ser comerciante, sin permisos de administración. Su puesto se crea después en «Puestos».
           </p>
-          {sinPerfil.length === 0 ? (
-            <p className="text-sm text-zinc-500">No hay usuarios con rol Comerciante pendientes de perfil.</p>
-          ) : (
-            <form onSubmit={registrarPerfil} noValidate className="grid gap-3">
-              <fieldset disabled={ocupado} className="contents">
-                <Seleccion etiqueta="Usuario" name="usuarioId" required defaultValue="">
-                  <option value="" disabled>Seleccione un usuario</option>
-                  {sinPerfil.map((u) => <option key={u.id} value={u.id}>{u.nombres} {u.apellidos} · {u.email}</option>)}
-                </Seleccion>
-                <Entrada etiqueta="Nombre comercial" name="nombreComercial" required maxLength={150} />
-                <div><button type="submit" className={claseBoton("primario")}>Registrar perfil</button></div>
-              </fieldset>
-            </form>
-          )}
+          <ListaCandidatos candidatos={candidatos} ocupado={ocupado} alAsignar={(u) => void asignarComerciante(u)} />
         </section>
 
         <section className={tarjeta} aria-labelledby="t-invitar">
-          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-zinc-900 dark:text-zinc-50">Invitar nuevo comerciante</h2>
-          <p className="mb-4 text-sm text-zinc-500">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
+          <h2 id="t-invitar" className="mb-1 text-lg font-medium text-tinta">Invitar nuevo comerciante</h2>
+          <p className="mb-4 text-sm text-tinta-suave">Crea la cuenta, envía la invitación por correo y registra el perfil. Requiere la clave de servicio de Supabase configurada en el servidor.</p>
           <form onSubmit={invitar} noValidate className="grid gap-3 sm:grid-cols-2">
             <fieldset disabled={ocupado} className="contents">
               <Entrada etiqueta="Nombres" name="nombres" required maxLength={100} />
@@ -154,31 +162,31 @@ function Gestion() {
         </section>
       </div>
 
-      <h2 className="mb-3 text-lg font-medium text-zinc-900 dark:text-zinc-50">Comerciantes registrados</h2>
+      <h2 className="mb-3 text-lg font-medium text-tinta">Comerciantes registrados</h2>
       {tabla.cargando && <Cargando />}
       {tabla.datos && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="overflow-x-auto rounded-xl border border-crema-200 bg-white">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-zinc-800">
+              <thead className="border-b border-crema-200 text-xs uppercase text-tinta-suave">
                 <tr><th className="px-4 py-3">Nombre comercial</th><th className="px-4 py-3">Titular</th><th className="px-4 py-3">Correo</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3">Acciones</th></tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <tbody className="divide-y divide-crema-200">
                 {tabla.datos.map((c) => {
                   const u = porId.get(c.usuarioId);
                   return (
                     <tr key={c.id}>
-                      <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">
+                      <td className="px-4 py-3 font-medium text-tinta">
                         {editando === c.id ? (
                           <form onSubmit={(e) => guardarNombre(e, c.id)} className="flex gap-2">
-                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-800" />
+                            <input name="nombreComercial" defaultValue={c.nombreComercial} required maxLength={150} aria-label="Nombre comercial" className="w-full rounded-md border border-crema-300 px-2 py-1 text-sm" />
                             <button type="submit" className={claseBoton("primario")} disabled={ocupado}>Guardar</button>
                             <button type="button" className={claseBoton("secundario")} onClick={() => setEditando(null)}>Cancelar</button>
                           </form>
                         ) : c.nombreComercial}
                       </td>
                       <td className="px-4 py-3">{u ? `${u.nombres} ${u.apellidos}` : "—"}</td>
-                      <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">{u?.email ?? "—"}</td>
+                      <td className="px-4 py-3 text-tinta-media">{u?.email ?? "—"}</td>
                       <td className="px-4 py-3">{c.estado === "ACTIVO" ? "Activo" : "Suspendido"}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
@@ -191,7 +199,7 @@ function Gestion() {
                     </tr>
                   );
                 })}
-                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-500">Aún no hay comerciantes registrados.</td></tr>}
+                {tabla.datos.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-tinta-suave">Aún no hay comerciantes registrados.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -199,5 +207,27 @@ function Gestion() {
         </>
       )}
     </Contenedor>
+  );
+}
+
+/** Cuentas que pueden pasar a comerciante, con un botón por fila. Sin formulario: nada más que confirmar. */
+function ListaCandidatos({ candidatos, ocupado, alAsignar }: { candidatos: Perfil[]; ocupado: boolean; alAsignar: (u: Perfil) => void }) {
+  if (candidatos.length === 0) {
+    return <p className="text-sm text-tinta-suave">No hay cuentas activas pendientes. La persona debe crear antes su cuenta.</p>;
+  }
+  return (
+    <ul className="divide-y divide-crema-200 rounded-xl border border-crema-200">
+      {candidatos.map((u) => (
+        <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-tinta">{u.nombres} {u.apellidos}</p>
+            <p className="truncate text-xs text-tinta-suave">{u.email} · {u.rol === "COMERCIANTE" ? "comerciante sin perfil" : "cliente"}</p>
+          </div>
+          <button type="button" className={claseBoton("primario")} disabled={ocupado} onClick={() => alAsignar(u)}>
+            Asignar comerciante
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -302,3 +302,30 @@ export function IconoImagen({ className }: P) {
     </Svg>
   );
 }
+
+export function IconoHoja({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z" />
+      <path d="M5 19 13 11M9.500 14.500h3M12 12V9" />
+    </Svg>
+  );
+}
+
+export function IconoEscudo({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="M12 3 5 6v5.500c0 4.200 2.800 7.600 7 9 4.200-1.400 7-4.800 7-9V6l-7-3Z" />
+      <path d="m9 12 2.200 2.200L15.500 10" />
+    </Svg>
+  );
+}
+
+export function IconoCaja({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="m12 3 8 4v10l-8 4-8-4V7l8-4Z" />
+      <path d="m4 7 8 4 8-4M12 11v10" />
+    </Svg>
+  );
+}

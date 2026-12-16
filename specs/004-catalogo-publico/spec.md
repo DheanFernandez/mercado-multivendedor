@@ -253,3 +253,34 @@ Subir fotografías a Supabase Storage; miniaturas o varios tamaños; `next/image
 ### 10.2 Fuera de alcance de E4
 
 Modelo de promociones u ofertas reales (requeriría su propia especificación), favoritos, notificaciones, valoraciones, contador del carrito (ui-carrito.md), detalle del producto, carrito, cuenta y paneles (conservan su diseño actual) y cambios en el backend.
+
+## 11. Enmienda E6 · Cierre del MVP: carrusel automático y disponibilidad (2026-11-29)
+
+- **Origen:** decisiones del responsable del 2026-11-29 (misión «MVP real» y decisiones D1–D3). Se numera E6 porque la spec 007 (worktree del rediseño) ya propone una «E5» para esta spec.
+- **Alcance mínimo:** solo cambian CA-UI-04 (c), A1 y E1-A6 en lo que respecta a la disponibilidad. El resto de la spec sigue vigente, incluida la regla «solo datos reales» (sin descuentos, precios anteriores, campañas ni valoraciones).
+
+### 11.1 E6-A · Carrusel principal automático (reemplaza CA-UI-04 c)
+
+| ID | Criterio (medible) | Evidencia |
+|---|---|---|
+| CA-E6-01 | El banner principal es un carrusel de mensajes **editoriales** (sin precios, porcentajes, fechas ni campañas inventadas). Avanza solo cada 5,5 s y vuelve al primero tras el último | `BannerPrincipal.test.tsx`; `e2e-real/flujos.spec.ts` |
+| CA-E6-02 | **WCAG 2.2.2 (pausar, detener, ocultar):** botón visible «Pausar el carrusel»/«Reanudar el carrusel» (`aria-pressed`); el avance se detiene mientras el puntero está encima, el foco está dentro, durante un gesto táctil y con la pestaña oculta | `BannerPrincipal.test.tsx`; `e2e-real/flujos.spec.ts` |
+| CA-E6-03 | Con `prefers-reduced-motion: reduce` **no** avanza solo, no anima el desplazamiento y no muestra el botón de pausa | `BannerPrincipal.test.tsx` |
+| CA-E6-04 | Control manual: flechas «Mensaje anterior/siguiente», indicadores «Mostrar mensaje N de M» (`aria-current`), teclas ← → con el foco dentro y gesto horizontal en pantallas táctiles. Solo la diapositiva visible es accesible (`aria-hidden` e `inert` en las demás); la región anuncia cambios (`aria-live="polite"`) solo cuando no avanza sola | `BannerPrincipal.test.tsx` |
+| CA-E6-05 | Altura fija por punto de corte (sin saltos de diseño); solo se animan `transform` y `opacity`. Las fotografías cumplen CA-UI-13 (spec 007: CC0, CC BY o propias; `procedencia.json`) y muestran el crédito exigido por su licencia con «Foto ilustrativa» | `BannerPrincipal.test.tsx`; capturas reales |
+
+### 11.2 E6-B · Disponibilidad en el catálogo (reemplaza A1; precisa E1-A6)
+
+- **Contrato (aditivo y compatible):** `GET /api/v1/catalogo/productos` y `GET /api/v1/catalogo/productos/:id` añaden a cada producto el campo **opcional** `disponible: boolean`. Ningún campo existente cambia; los consumidores actuales lo ignoran.
+- **Privacidad del inventario:** el catálogo público **nunca** expone cantidades (stock físico, reservado ni disponible): solo si hay al menos una unidad disponible. Las cantidades siguen siendo exclusivas del comerciante titular y, en lectura, del administrador (`/api/v1/inventario`).
+- **Fuente única:** `disponible = stockDisponible > 0`, donde `stockDisponible = stockFisico − stockReservado` lo calcula el módulo Inventario (`ConsultarDisponibilidades`, API pública de solo lectura). Un producto sin fila de inventario no está disponible. El catálogo no recalcula stock.
+- **Sin cambios** en la seguridad del inventario, las reservas, la concurrencia (ADR-003) ni el carrito: el servidor sigue decidiendo al agregar (409 con su mensaje).
+- **Degradación:** si la consulta de disponibilidad falla, el catálogo responde igual **sin** el campo (no se inventa un valor); la interfaz entonces no muestra el estado.
+
+| ID | Criterio (medible) | Evidencia |
+|---|---|---|
+| CA-E6-06 | Cada producto del catálogo (lista y detalle) incluye `disponible` igual a `stockDisponible > 0` del inventario; sin inventario, `false` | `catalogo.use-cases.spec.ts`; `inventario.use-cases.spec.ts`; recorrido real |
+| CA-E6-07 | Con stock físico 5 y reservado 5, `disponible = false`; con físico 5 y reservado 4, `true` (coherencia físico/reservado/disponible) | `inventario.use-cases.spec.ts` |
+| CA-E6-08 | La respuesta pública no contiene `stockFisico`, `stockReservado`, `stockDisponible` ni otra cantidad | `catalogo.use-cases.spec.ts`; e2e real |
+| CA-E6-09 | Interfaz: un producto con `disponible = false` muestra «Agotado» y su botón de agregar queda deshabilitado (tarjeta y detalle); con `true` no se añade insignia (sin datos inventados); sin el campo, la interfaz se comporta como antes | `TarjetaProducto.test.tsx`; `AgregarAlCarrito.test.tsx` |
+| CA-E6-10 | OpenAPI (`openapi/openapi.json`) documenta `disponible` como opcional y sigue sincronizado (CA-OAS-09) | `documento.spec.ts` |

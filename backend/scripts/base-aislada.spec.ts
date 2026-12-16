@@ -6,6 +6,8 @@ describe('guarda de la base aislada', () => {
     expect(evaluarBaseAislada(URL_PRUEBAS_POR_DEFECTO).ok).toBe(true);
     expect(evaluarBaseAislada('postgresql://postgres:x@localhost:55433/mercado_test').ok).toBe(true);
     expect(evaluarBaseAislada('postgres://u:p@127.0.0.1:55433/mercado_test?schema=public').ok).toBe(true);
+    // PostgreSQL nativo del equipo (autorizado el 2026-11-30): solo la base mercado_test.
+    expect(evaluarBaseAislada('postgresql://mercado_test_owner:x@127.0.0.1:55434/mercado_test').ok).toBe(true);
   });
 
   it.each([
@@ -18,6 +20,8 @@ describe('guarda de la base aislada', () => {
     ['la base de otro proyecto (puerto 55432)', 'postgresql://postgres:x@127.0.0.1:55432/mercado_test'],
     ['puerto estándar local', 'postgresql://postgres:x@127.0.0.1:5432/mercado_test'],
     ['otra base en el puerto correcto', 'postgresql://postgres:x@127.0.0.1:55433/postgres'],
+    ['la base de desarrollo del servidor nativo', 'postgresql://mercado_dev_owner:x@127.0.0.1:55434/mercado_dev'],
+    ['la base postgres del servidor nativo', 'postgresql://postgres:x@127.0.0.1:55434/postgres'],
     ['marcador remoto aunque el host sea local', 'postgresql://postgres:x@127.0.0.1:55433/mercado_test?host=db.supabase.co'],
     ['protocolo distinto', 'mysql://u:p@127.0.0.1:55433/mercado_test'],
     ['URL inválida', 'no es una url'],

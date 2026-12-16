@@ -4,9 +4,12 @@ export type TipoMovimientoManual = 'INGRESO' | 'DEVOLUCION' | 'AJUSTE';
 export type TipoMovimiento = TipoMovimientoManual | 'VENTA' | 'RESERVA' | 'LIBERACION';
 export type EstadoReserva = 'RESERVADA' | 'LIBERADA' | 'CONFIRMADA';
 
+/** Cantidades exactas (hasta 3 decimales) en la unidad de venta del producto: «disponible = físico − reservado». */
 export interface ExistenciasProducto {
   productoId: string;
   puestoId: string;
+  /** Unidad de venta del producto (solo la informan las consultas de un producto concreto). */
+  unidadVenta?: string;
   stockFisico: number;
   stockReservado: number;
   stockDisponible: number;
@@ -44,6 +47,8 @@ export interface ResultadoReservar {
  */
 export interface InventarioRepository {
   obtener(productoId: string): Promise<ExistenciasProducto | null>;
+  /** Disponible (físico − reservado) de varios productos leído POR LA TRANSACCIÓN vigente si la hay (el pedido en curso). Sin existencias: ausente. */
+  disponiblesEnTransaccion(productoIds: readonly string[]): Promise<Map<string, number>>;
   listar(f: { puestoIds?: string[]; puestoId?: string; limite: number; desplazamiento: number }): Promise<{ items: ExistenciasProducto[]; total: number }>;
   listarMovimientos(productoId: string, f: { limite: number; desplazamiento: number }): Promise<{ items: MovimientoInventario[]; total: number }>;
   /** Crea la fila de existencias si falta y aplica el delta al stock físico (condicionado a físico+delta ≥ reservado). */
@@ -59,8 +64,10 @@ export interface InventarioRepository {
 
 /** Puerto hacia Productos y Comerciantes: a qué puesto pertenece un producto y quién es el titular. */
 export interface PropiedadProductoPort {
-  productoConTitular(productoId: string): Promise<{ productoId: string; puestoId: string; usuarioIdTitular: string } | null>;
+  productoConTitular(productoId: string): Promise<{ productoId: string; puestoId: string; unidadVenta: string; usuarioIdTitular: string; usuarioIdsTrabajadores?: string[] } | null>;
   idsPuestoDeTitular(usuarioId: string): Promise<string[]>;
+  /** Puestos asignados a un TRABAJADOR_PUESTO. */
+  idsPuestoDeTrabajador(usuarioId: string): Promise<string[]>;
 }
 
 export const toExistencias = (productoId: string, puestoId: string, s: Stock): ExistenciasProducto => ({

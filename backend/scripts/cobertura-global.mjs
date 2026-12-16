@@ -39,14 +39,18 @@ function paso(titulo, args) {
   console.log(`\n══ ${titulo}`);
   const r = spawnSync(process.execPath, [vitest, 'run', ...args], { cwd: backend, env, stdio: 'inherit' });
   if (r.status !== 0) {
-    console.error(`\nFalló el paso «${titulo}» (código ${r.status}).`);
+    // `status` es null si el proceso murió por una señal (p. ej. falta de memoria): se indica en lugar de un «código null».
+    console.error(`\nFalló el paso «${titulo}» (${r.status === null ? `terminado por la señal ${r.signal ?? 'desconocida'}` : `código ${r.status}`}).`);
     process.exit(r.status ?? 1);
   }
 }
 
 const resumen = (d) => ['--coverage', `--coverage.reportsDirectory=coverage/${d}`, '--coverage.reporter=json-summary'];
-paso('1/3 · Pruebas unitarias', [...resumen('unitarias'), '--reporter=blob', '--outputFile=coverage/blobs/unitarias.json']);
-paso('2/3 · Pruebas HTTP', ['--config', './vitest.config.e2e.ts', ...resumen('e2e'), '--reporter=blob', '--outputFile=coverage/blobs/e2e.json']);
+// El reporter `blob` no imprime nada: sin otro reporter, una prueba fallida o un error no capturado solo se ve como «código 1».
+// Se añade el reporter por defecto (nombre de cada prueba fallida y su error) y, dentro de GitHub Actions, sus anotaciones.
+const reporteros = ['--reporter=default', ...(process.env.GITHUB_ACTIONS ? ['--reporter=github-actions'] : []), '--reporter=blob'];
+paso('1/3 · Pruebas unitarias', [...resumen('unitarias'), ...reporteros, '--outputFile.blob=coverage/blobs/unitarias.json']);
+paso('2/3 · Pruebas HTTP', ['--config', './vitest.config.e2e.ts', ...resumen('e2e'), ...reporteros, '--outputFile.blob=coverage/blobs/e2e.json']);
 paso('3/3 · Informe combinado', [
   '--merge-reports=coverage/blobs',
   '--coverage',

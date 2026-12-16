@@ -5,7 +5,8 @@ import type { ConfigService } from '@nestjs/config';
 import { afterAll, describe, expect, it } from 'vitest';
 import { SupabaseAlmacenAdapter } from '../../src/shared/infrastructure/storage/supabase-almacen.adapter.js';
 import { PRODUCTOS, generarSlug } from './datos-demo.mjs';
-import { MAX_BYTES_FOTO, evaluarFoto, motivoNoWebp } from './fotos-demo.mjs';
+import { createHash } from 'node:crypto';
+import { MAX_BYTES_FOTO, evaluarFoto, motivoNoWebp, motivoSinProcedencia } from './fotos-demo.mjs';
 
 /** Fotografías locales de demostración (spec 004, E3; CA-IMG-02, CA-IMG-07, CA-IMG-10). */
 
@@ -78,5 +79,35 @@ describe('evaluarFoto (CA-IMG-07)', () => {
     expect(evaluarFoto(carpeta, 'disfrazada.webp')).toMatchObject({ estado: 'no-webp' });
     expect(evaluarFoto(carpeta, 'enorme.webp')).toMatchObject({ estado: 'demasiado-grande', bytes: MAX_BYTES_FOTO + 1 });
     expect(evaluarFoto(carpeta, 'carpeta.webp')).toEqual({ estado: 'no-es-archivo' });
+  });
+});
+
+describe('motivoSinProcedencia (spec 007, CA-UI-13; D1)', () => {
+  const contenido = Buffer.from('foto');
+  const sha256 = createHash('sha256').update(contenido).digest('hex');
+  const base = { archivo: 'palta-fuerte.webp', licencia: 'CC BY 4.0', autor: 'Autora', paginaOrigen: 'https://commons.wikimedia.org/wiki/File:X.jpg', ilustrativa: true, sha256 };
+
+  it('acepta CC0, dominio público y CC BY con autor, origen https, marca de ilustrativa y huella correcta', () => {
+    for (const licencia of ['CC0 1.0', 'Dominio público', 'CC BY 4.0', 'CC BY 2.0']) expect(motivoSinProcedencia([{ ...base, licencia }], base.archivo, contenido)).toBeNull();
+  });
+
+  it('rechaza licencias no admitidas (SA, Unsplash, desconocidas)', () => {
+    for (const licencia of ['CC BY-SA 4.0', 'Unsplash License', '', 'Todos los derechos reservados']) {
+      expect(motivoSinProcedencia([{ ...base, licencia }], base.archivo, contenido)).toMatch(/licencia no admitida/);
+    }
+  });
+
+  it('exige entrada, autor, origen https, marca de ilustrativa y huella coincidente', () => {
+    expect(motivoSinProcedencia([], base.archivo, contenido)).toMatch(/sin entrada/);
+    expect(motivoSinProcedencia([{ ...base, autor: ' ' }], base.archivo, contenido)).toMatch(/autor/);
+    expect(motivoSinProcedencia([{ ...base, paginaOrigen: 'http://x' }], base.archivo, contenido)).toMatch(/origen/);
+    expect(motivoSinProcedencia([{ ...base, ilustrativa: false }], base.archivo, contenido)).toMatch(/ilustrativa/);
+    expect(motivoSinProcedencia([base], base.archivo, Buffer.from('otra'))).toMatch(/SHA-256/);
+  });
+
+  it('una foto propia o autorizada exige la autorización en lugar de la página de origen', () => {
+    const propia = { archivo: base.archivo, licencia: 'Propia', autor: 'Puesto DEMO-A1', sha256 };
+    expect(motivoSinProcedencia([propia], base.archivo, contenido)).toMatch(/autorización/);
+    expect(motivoSinProcedencia([{ ...propia, autorizacion: 'Foto tomada por el comerciante el 2026-11-29' }], base.archivo, contenido)).toBeNull();
   });
 });

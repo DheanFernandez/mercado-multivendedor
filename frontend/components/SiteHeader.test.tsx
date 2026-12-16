@@ -10,10 +10,13 @@ vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api"
 vi.mock("next/navigation", () => ({ usePathname: () => m.ruta.actual }));
 
 import { SiteHeader } from "@/components/SiteHeader";
+import { publicarCantidad, reiniciarContador } from "@/lib/contadorCarrito";
 import { ID_PANEL_LATERAL, ID_PANEL_MOVIL, reiniciarPanelCategorias, usePanelCategorias, useRegistrarPanel } from "@/lib/panelCategorias";
 
 beforeEach(() => {
   [m.getSession, m.obtenerPerfil, m.obtenerCarrito].forEach((f) => f.mockReset());
+  m.obtenerCarrito.mockResolvedValue({ totalProductos: 0 });
+  reiniciarContador();
   m.ruta.actual = "/";
 });
 
@@ -41,14 +44,70 @@ function simularAncho(escritorio: boolean) {
 }
 
 describe("SiteHeader · enlace «Carrito» (CA-F12)", () => {
-  it("lo muestra a un cliente con sesión, sin contador y sin consultar el carrito", async () => {
+  it("lo muestra a un cliente con sesión, consulta el carrito una vez y, con el carrito vacío, no pone insignia", async () => {
     conSesion("CLIENTE");
     render(<SiteHeader />);
     const enlace = await principal().findByRole("link", { name: "Carrito" });
     expect(enlace).toHaveAttribute("href", "/carrito");
     expect(enlace.textContent).toBe("Carrito");
     expect(inferior().getByRole("link", { name: "Carrito" })).toHaveAttribute("href", "/carrito");
-    expect(m.obtenerCarrito).not.toHaveBeenCalled();
+    await waitFor(() => expect(m.obtenerCarrito).toHaveBeenCalledTimes(1));
+    expect(document.querySelector("[data-insignia-carrito]")).toBeNull();
+  });
+
+  describe("contador (notificación sobre el carrito)", () => {
+    it("muestra el total de artículos sobre el icono del encabezado y del botón central, sin cambiar el nombre del enlace", async () => {
+      conSesion("CLIENTE");
+      render(<SiteHeader />);
+      await principal().findByRole("link", { name: "Carrito" });
+      act(() => publicarCantidad(3));
+      expect(document.querySelectorAll("[data-insignia-carrito]")).toHaveLength(2); // escritorio + barra inferior
+      for (const i of document.querySelectorAll("[data-insignia-carrito]")) expect(i).toHaveTextContent("3");
+      expect(principal().getByRole("link", { name: "Carrito" })).toBeInTheDocument(); // la insignia es decorativa (aria-hidden)
+      expect(screen.getByRole("status")).toHaveTextContent("3 productos en el carrito");
+    });
+
+    it("anuncia «1 producto» en singular y deja de mostrarse al vaciar el carrito", async () => {
+      conSesion("CLIENTE");
+      render(<SiteHeader />);
+      await principal().findByRole("link", { name: "Carrito" });
+      act(() => publicarCantidad(1));
+      expect(screen.getByRole("status")).toHaveTextContent("1 producto en el carrito");
+      act(() => publicarCantidad(0));
+      expect(document.querySelector("[data-insignia-carrito]")).toBeNull();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+
+    it("se anima solo cuando el total SUBE (nueva animación = nuevo elemento) y no al bajar ni en la primera carga", async () => {
+      conSesion("CLIENTE");
+      render(<SiteHeader />);
+      await principal().findByRole("link", { name: "Carrito" });
+      act(() => publicarCantidad(2)); // primera cifra conocida: sin animar
+      const numero = () => document.querySelector("[data-insignia-carrito] > span:last-child");
+      const primera = numero();
+      act(() => publicarCantidad(3)); // sube → pulso
+      const trasSubir = numero();
+      expect(trasSubir).not.toBe(primera);
+      act(() => publicarCantidad(1)); // baja → mismo elemento, solo cambia el número
+      expect(numero()).toBe(trasSubir);
+      expect(numero()).toHaveTextContent("1");
+    });
+
+    it("más de 99 artículos se muestra como «99+»", async () => {
+      conSesion("CLIENTE");
+      render(<SiteHeader />);
+      await principal().findByRole("link", { name: "Carrito" });
+      act(() => publicarCantidad(120));
+      expect(document.querySelector("[data-insignia-carrito]")).toHaveTextContent("99+");
+    });
+
+    it("un visitante no consulta el carrito ni ve insignia", async () => {
+      conSesion(null);
+      render(<SiteHeader />);
+      await principal().findByRole("link", { name: "Ingresar" });
+      expect(m.obtenerCarrito).not.toHaveBeenCalled();
+      expect(document.querySelector("[data-insignia-carrito]")).toBeNull();
+    });
   });
 
   it("no lo muestra a un visitante", async () => {
@@ -80,11 +139,12 @@ describe("SiteHeader · encabezado y barra inferior por rol (spec 004, E4: CA-UI
     render(<SiteHeader />);
     await inferior().findByRole("link", { name: "Carrito" });
     expect(textos(inferior())).toEqual(["Inicio", "Catálogo", "Carrito", "Ofertas", "Mi cuenta"]);
-    expect(textos(principal())).toEqual(["Inicio", "Catálogo", "Ofertas", "Carrito", "Mi cuenta"]);
+    expect(textos(principal())).toEqual(["Inicio", "Catálogo", "Ofertas", "Carrito", "Mis pedidos", "Mi cuenta"]);
   });
 
   it.each([
-    ["COMERCIANTE", ["Inicio", "Catálogo", "Ofertas", "Mis productos", "Mi cuenta"], "/panel/productos"],
+    ["COMERCIANTE", ["Inicio", "Catálogo", "Ofertas", "Mi puesto", "Mi cuenta"], "/panel"],
+    ["TRABAJADOR_PUESTO", ["Inicio", "Catálogo", "Ofertas", "Inventario", "Mi cuenta"], "/panel/inventario"],
     ["ADMINISTRADOR", ["Inicio", "Catálogo", "Ofertas", "Panel", "Mi cuenta"], "/panel"],
   ])("%s: su panel en la barra inferior", async (rol, esperado, href) => {
     conSesion(rol);

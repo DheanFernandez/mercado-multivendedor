@@ -11,3 +11,7 @@ coverage/
 
 # Cliente Prisma generado (se regenera con `npm run prisma:generate`)
 /src/generated/
+
+# Almacenamiento local de fotos (solo desarrollo, ALMACEN_LOCAL_DIR): nunca se versiona.
+/.almacen-local/
+/.almacen-local-aislado/

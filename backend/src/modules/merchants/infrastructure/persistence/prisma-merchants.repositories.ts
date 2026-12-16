@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../../generated/prisma/client.js';
 import type { Comerciante as ComercianteFila, Puesto as PuestoFila } from '../../../../generated/prisma/client.js';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service.js';
-import type { ComercianteRepository, PuestoRepository } from '../../application/ports/ports.js';
+import type { AsignacionTrabajadorRepository, ComercianteRepository, PuestoRepository } from '../../application/ports/ports.js';
 import { Comerciante } from '../../domain/comerciante.entity.js';
 import { CodigoPuestoDuplicadoError, ComercianteYaRegistradoError } from '../../domain/errors.js';
 import { Puesto } from '../../domain/puesto.entity.js';
@@ -90,5 +90,36 @@ export class PrismaPuestoRepository implements PuestoRepository {
       skip: desplazamiento,
     });
     return filas.map(puestoADominio);
+  }
+}
+
+@Injectable()
+export class PrismaAsignacionTrabajadorRepository implements AsignacionTrabajadorRepository {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  async asignar({ puestoId, usuarioId, asignadoPorId }: { puestoId: string; usuarioId: string; asignadoPorId: string }) {
+    // Una única sentencia conserva la auditoría incluso cuando dos solicitudes coinciden.
+    const [fila] = await this.prisma.$queryRaw<{ puestoId: string; usuarioId: string; asignadoPorId: string; creadoEn: Date }[]>`
+      INSERT INTO puesto_trabajadores (puesto_id, usuario_id, asignado_por_id)
+      VALUES (${puestoId}::uuid, ${usuarioId}::uuid, ${asignadoPorId}::uuid)
+      ON CONFLICT (puesto_id, usuario_id) DO UPDATE SET asignado_por_id = puesto_trabajadores.asignado_por_id
+      RETURNING puesto_id AS "puestoId", usuario_id AS "usuarioId", asignado_por_id AS "asignadoPorId", creado_en AS "creadoEn"
+    `;
+    return fila;
+  }
+
+  async retirar(puestoId: string, usuarioId: string): Promise<boolean> {
+    const { count } = await this.prisma.puestoTrabajador.deleteMany({ where: { puestoId, usuarioId } });
+    return count > 0;
+  }
+
+  async listarPorPuesto(puestoId: string) {
+    const filas = await this.prisma.puestoTrabajador.findMany({ where: { puestoId }, orderBy: [{ creadoEn: 'asc' }, { usuarioId: 'asc' }] });
+    return filas.map((f) => ({ usuarioId: f.usuarioId, asignadoPorId: f.asignadoPorId, creadoEn: f.creadoEn }));
+  }
+
+  async idsPuestosDeTrabajador(usuarioId: string): Promise<string[]> {
+    const filas = await this.prisma.puestoTrabajador.findMany({ where: { usuarioId }, select: { puestoId: true } });
+    return filas.map((f) => f.puestoId);
   }
 }

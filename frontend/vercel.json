@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm ci",
+  "buildCommand": "node scripts/verificar-entorno-build.mjs && npm run build",
+  "ignoreCommand": "node scripts/vercel-ignorar-rama.mjs"
+}

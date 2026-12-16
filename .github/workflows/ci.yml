@@ -1,26 +1,50 @@
 # Integración continua mínima (RC10; EQ-07 pide ejecutar las verificaciones en cada pull request).
 # La base de pruebas es un servicio PostgreSQL del propio flujo, con la MISMA dirección que usa el entorno local
 # (127.0.0.1:55433/mercado_test), de modo que la guarda de seguridad de las pruebas se cumple igual. No se usa Supabase.
+#
+# Flujo de ramas (ops/despliegue/flujo-cicd.md): feat/* y fix/* → pull request a `develop` → pull request a `main`.
+# Render despliega `main` SOLO cuando todas las comprobaciones de este flujo pasan (autoDeployTrigger: checksPass), y Vercel
+# publica en producción solo desde `main`. El check que protege las ramas es el último trabajo, `ci-ok`.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
+
+# Permisos mínimos del GITHUB_TOKEN: este flujo solo lee el repositorio.
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama cancela la ejecución anterior del pull request (no la de main/develop).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Ningún commit puede llevar credenciales, volcados de base de datos ni archivos .env.
+  # Cada trabajo tiene un límite de tiempo: sin él, un paso colgado (p. ej. `npm ci`) esperaría 6 horas antes de fallar.
+  secretos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh ops/despliegue/verificar-secretos.sh
+
   # Los commits de un pull request no pueden llevar atribuciones de IA (Co-Authored-By / Generated-By de Claude, etc.).
   atribucion:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: sh .githooks/verificar-atribucion-ia.sh --rango "origin/${{ github.base_ref }}..HEAD^2"
 
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -45,13 +69,30 @@ jobs:
       DIRECT_URL: postgresql://postgres:test@127.0.0.1:55433/mercado_test
       SUPABASE_URL: http://localhost:54321
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+      # Caché de los binarios de Prisma: el postinstall de @prisma/engines los descarga de internet y, si la red se corta,
+      # antes el paso colgaba 30 minutos. Con la caché, una descarga ya hecha no se repite en cada ejecución.
+      - name: Caché de motores de Prisma
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      # Reintentos con límite de tiempo por intento: un corte de red no consume el trabajo entero.
+      # Sin desactivar la verificación de checksum de Prisma: solo se reintenta la instalación completa.
+      - name: Instalar dependencias (con reintentos)
+        run: |
+          for intento in 1 2 3; do
+            if timeout 8m npm ci; then exit 0; fi
+            echo "npm ci falló (intento $intento de 3); se reintenta en 15 s."
+            sleep 15
+          done
+          echo "npm ci falló en los 3 intentos."
+          exit 1
       - run: npm run prisma:validate
       - run: npm run build
       - run: npm run lint
@@ -66,7 +107,7 @@ jobs:
       - run: npm run test:cov:todo
       - name: Subir informes de cobertura
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cobertura-backend
           path: |
@@ -77,12 +118,13 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -91,3 +133,33 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # Check único y estable para las reglas de protección de rama (ops/despliegue/github/): exige que TODOS los trabajos
+  # anteriores hayan pasado. `atribucion` se omite en los push (solo aplica a pull requests) y eso es correcto.
+  ci-ok:
+    if: always()
+    needs: [secretos, atribucion, backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Exigir que cada trabajo obligatorio haya terminado en éxito
+        env:
+          EVENTO: ${{ github.event_name }}
+          SECRETOS: ${{ needs.secretos.result }}
+          ATRIBUCION: ${{ needs.atribucion.result }}
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: |
+          echo "evento=$EVENTO secretos=$SECRETOS atribucion=$ATRIBUCION backend=$BACKEND frontend=$FRONTEND"
+          fallo=0
+          # «skipped» NO es éxito: un trabajo obligatorio omitido por error no debe dar el check en verde.
+          for par in "secretos:$SECRETOS" "backend:$BACKEND" "frontend:$FRONTEND"; do
+            [ "${par#*:}" = "success" ] || { echo "ERROR: «${par%%:*}» terminó en «${par#*:}» (debe ser success)."; fallo=1; }
+          done
+          # `atribucion` solo existe en pull requests: allí es obligatoria; en un push debe constar como omitida.
+          if [ "$EVENTO" = "pull_request" ]; then
+            [ "$ATRIBUCION" = "success" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (debe ser success en un pull request)."; fallo=1; }
+          else
+            [ "$ATRIBUCION" = "skipped" ] || { echo "ERROR: «atribucion» terminó en «$ATRIBUCION» (en un push debe estar omitida)."; fallo=1; }
+          fi
+          exit "$fallo"

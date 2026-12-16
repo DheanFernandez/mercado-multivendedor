@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Actor } from '../../../../shared/domain/actor.js';
 import { ErrorDeValidacion, ErrorProhibido } from '../../../../shared/domain/errors.js';
+import type { PromocionVigente } from '../../../promotions/index.js';
 import { MAX_ITEMS_CARRITO } from '../../domain/calculo.js';
 import { ItemNoEncontradoError, LimiteItemsCarritoError, ProductoNoDisponibleError, StockInsuficienteCarritoError } from '../../domain/errors.js';
 import {
@@ -104,7 +105,7 @@ describe('agregar (RF20, RF21, RF15)', () => {
   });
 
   it('entradas inválidas: 400', async () => {
-    for (const c of [{}, { productoId: 'x', cantidad: 1 }, { productoId: MANGO }, { productoId: MANGO, cantidad: 0 }, { productoId: MANGO, cantidad: -2 }, { productoId: MANGO, cantidad: 1.5 }, { productoId: MANGO, cantidad: '2' }, { productoId: MANGO, cantidad: 10_001 }]) {
+    for (const c of [{}, { productoId: 'x', cantidad: 1 }, { productoId: MANGO }, { productoId: MANGO, cantidad: 0 }, { productoId: MANGO, cantidad: -2 }, { productoId: MANGO, cantidad: 0.0005 }, { productoId: MANGO, cantidad: '2' }, { productoId: MANGO, cantidad: 10_001 }]) {
       await expect(agregar.ejecutar(CLIENTE, c)).rejects.toThrow(ErrorDeValidacion);
     }
     expect((await consultar.ejecutar(CLIENTE)).puestos).toEqual([]);
@@ -197,5 +198,32 @@ describe('cambios posteriores en productos e inventario', () => {
     await expect(agregar.ejecutar(CLIENTE, { productoId: PAPA, cantidad: 1 })).rejects.toThrow(ProductoNoDisponibleError);
     const sin = await quitar.ejecutar(CLIENTE, PAPA);
     expect(sin.requiereRevision).toBe(false);
+  });
+});
+
+describe('carrito con promociones (lo que se muestra es lo que se paga)', () => {
+  const base = { puestoId: PUESTO_A.id, vigenteHasta: null, precioOfertaCentimos: null, compraMinima: null, beneficio: null, cantidadRegalo: null, porcentajeDescuento: null };
+  const con = (promos: PromocionVigente[]) => {
+    const d: DependenciasCarrito = { carrito, productos, inventario, promociones: { vigentes: async (ids) => promos.filter((p) => ids.includes(p.productoId)) } };
+    const q = new ConsultarCarrito(d);
+    return { q, agregar: new AgregarAlCarrito(d, q) };
+  };
+
+  it('precio de oferta: precio de lista tachado, precio efectivo, subtotal y total con el precio de oferta', async () => {
+    const { agregar: add } = con([{ ...base, id: 'o1', productoId: MANGO, productoNombre: 'Mango', tipo: 'PRECIO_OFERTA', precioOfertaCentimos: 500 }]);
+    const c = await add.ejecutar(CLIENTE, { productoId: MANGO, cantidad: 2 });
+    expect(c.puestos[0]!.items[0]).toMatchObject({ precioUnitario: '5.00', precioLista: '6.50', promocion: 'Oferta', subtotal: '10.00', esRegalo: false });
+    expect(c.total).toBe('10.00');
+  });
+
+  it('regalo: aparece como línea sin costo, no suma al total ni a los artículos', async () => {
+    const regalo: PromocionVigente = { ...base, id: 'r1', productoId: MANGO, productoNombre: 'Mango', tipo: 'REGALO', compraMinima: 2, cantidadRegalo: 1, beneficio: { productoId: PAPA, nombre: 'Papa', unidadVenta: 'KILOGRAMO', presentacion: null, precioCentimos: 225 } };
+    const { agregar: add } = con([{ ...regalo, puestoId: PUESTO_A.id }]);
+    const c = await add.ejecutar(CLIENTE, { productoId: MANGO, cantidad: 2 });
+    const items = c.puestos.flatMap((p) => p.items);
+    const g = items.find((i) => i.esRegalo)!;
+    expect(g).toMatchObject({ productoId: PAPA, cantidad: 1, subtotal: '0.00', precioLista: '2.25', promocion: 'Regalo por tu compra de Mango', estado: 'OK' });
+    expect(c.total).toBe('13.00');
+    expect(c.totalProductos).toBe(2);
   });
 });

@@ -12,7 +12,7 @@ const reservarUno = (productoId: string, k: string, cantidad = 1) => reservar.ej
 const stockDe = async (productoId: string) => (await repo.obtener(productoId))!;
 const SQL = async (productoId: string) => {
   const [f] = await prisma.$queryRaw<{ f: number; r: number; mov: bigint }[]>`
-    SELECT i.stock_fisico AS f, i.stock_reservado AS r,
+    SELECT i.stock_fisico::float8 AS f, i.stock_reservado::float8 AS r,
            (SELECT coalesce(sum(variacion_fisica), 0) FROM movimientos_inventario m WHERE m.inventario_id = i.id) AS mov
     FROM inventarios i WHERE i.producto_id = ${productoId}::uuid`;
   return { fisico: f!.f, reservado: f!.r, sumaMovimientosFisicos: Number(f!.mov) };

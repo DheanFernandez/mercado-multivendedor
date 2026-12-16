@@ -38,13 +38,22 @@ describe("CarritoVista · consulta (CA-F2, CA-F3, CA-F9, CA-F11)", () => {
     expect(screen.getByText("S/ 79.77")).toBeInTheDocument();
   });
 
-  it("rotula el total como importe estimado y no ofrece pedido ni pago (CA-F11)", async () => {
+  it("rotula el total como estimado, lleva a confirmar el pedido y nunca ofrece pagar en línea (checkout 2026-11-30)", async () => {
     m.obtenerCarrito.mockResolvedValue(carritoTresPuestos());
     render(<CarritoVista />);
     await screen.findAllByRole("region");
     expect(screen.getByText(/Importe estimado/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /pedido|pagar|pago|comprar/i })).toBeNull();
-    expect(screen.queryByRole("link", { name: /pedido|pagar|pago/i })).toBeNull();
+    expect(screen.getByRole("link", { name: "Continuar con el pedido" })).toHaveAttribute("href", "/checkout");
+    expect(screen.queryByRole("button", { name: /pagar|pago/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /pagar|pago/i })).toBeNull();
+  });
+
+  it("si alguna línea requiere revisión no ofrece continuar con el pedido", async () => {
+    m.obtenerCarrito.mockResolvedValue({ ...carritoTresPuestos(), requiereRevision: true });
+    render(<CarritoVista />);
+    await screen.findAllByRole("region");
+    expect(screen.queryByRole("link", { name: "Continuar con el pedido" })).toBeNull();
+    expect(screen.getByText(/Revise los productos marcados/)).toBeInTheDocument();
   });
 
   it("mientras carga muestra el estado de carga", () => {
@@ -71,7 +80,7 @@ describe("CarritoVista · consulta (CA-F2, CA-F3, CA-F9, CA-F11)", () => {
 });
 
 describe("CarritoVista · resumen lateral (spec 004, CA-CAR-01, CA-CAR-04)", () => {
-  it("muestra productos, puestos, el subtotal de cada puesto y el total tal como llegan, sin pedido ni pago", async () => {
+  it("muestra productos, puestos, el subtotal de cada puesto y el total tal como llegan, sin botones de pago", async () => {
     m.obtenerCarrito.mockResolvedValue(carritoTresPuestos());
     render(<CarritoVista />);
     await screen.findAllByRole("region");
@@ -175,7 +184,7 @@ describe("CarritoVista · disponibilidad y errores (CA-F6, CA-F7)", () => {
     m.obtenerCarrito.mockResolvedValue(conProblemas());
     render(<CarritoVista />);
     const grupos = await screen.findAllByRole("region");
-    expect(within(grupos[0]!).getByText("Quedan 2")).toBeInTheDocument();
+    expect(within(grupos[0]!).getByText("Quedan 2 kg")).toBeInTheDocument();
     expect(within(grupos[1]!).getByRole("heading", { name: "Puesto no disponible" })).toBeInTheDocument();
     expect(within(grupos[1]!).getByText("Este producto ya no está disponible")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("requieren revisión");

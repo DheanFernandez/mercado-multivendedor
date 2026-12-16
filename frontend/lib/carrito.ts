@@ -1,4 +1,5 @@
 import { ErrorApi } from "@/lib/api";
+import { formatearCantidad, leerCantidad } from "@/lib/cantidades";
 import type { GrupoPuesto, LineaCarrito } from "@/lib/tipos";
 
 /** Mismo máximo que el servidor (spec 002-carrito, R3). */
@@ -6,8 +7,13 @@ export const MAX_CANTIDAD = 10_000;
 
 export type ResultadoCantidad = { ok: true; valor: number } | { ok: false; mensaje: string };
 
-/** CA-F4: entero de 1 a 10 000. El servidor repite la validación; esta evita enviar entradas absurdas. */
-export function validarCantidad(texto: string): ResultadoCantidad {
+/**
+ * CA-F4: cantidad de 1 a 10 000. Sin unidad conocida solo se admiten enteros; con la unidad del producto, el kilogramo y el
+ * litro admiten hasta 3 decimales (0.25, 1.5; se acepta la coma) y el resto de unidades, solo enteros. El servidor repite la
+ * validación; esta evita enviar entradas absurdas.
+ */
+export function validarCantidad(texto: string, unidadVenta?: string | null): ResultadoCantidad {
+  if (unidadVenta) return leerCantidad(texto, unidadVenta, { maximo: MAX_CANTIDAD });
   const t = texto.trim();
   if (!/^\d+$/.test(t)) return { ok: false, mensaje: "Ingrese una cantidad entera, sin decimales ni signos." };
   const n = Number(t);
@@ -30,6 +36,6 @@ export const rotuloPuesto = (p: GrupoPuesto["puesto"]) => (p.codigo && p.nombre 
 /** CA-F6: aviso de disponibilidad de una línea; null si está vigente. */
 export function textoEstadoLinea(l: LineaCarrito): string | null {
   if (l.estado === "NO_DISPONIBLE") return "Este producto ya no está disponible";
-  if (l.estado === "STOCK_INSUFICIENTE") return l.disponible > 0 ? `Quedan ${l.disponible}` : "Agotado";
+  if (l.estado === "STOCK_INSUFICIENTE") return l.disponible > 0 ? `Quedan ${formatearCantidad(l.disponible, l.unidadVenta)}` : "Agotado";
   return null;
 }

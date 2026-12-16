@@ -1,0 +1,27 @@
+# Actualizaciones de dependencias (seguridad y mantenimiento). Los PR van a `develop`, nunca a `main`, y pasan el mismo CI.
+# Requiere que exista la rama `develop` (ops/despliegue/flujo-cicd.md §3). Las versiones mayores (p. ej. Next, Prisma, Nest)
+# se atienden a mano: aquí solo se agrupan las menores y los parches para no inundar de PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      menores-y-parches: { update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      menores-y-parches: { update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule: { interval: monthly }

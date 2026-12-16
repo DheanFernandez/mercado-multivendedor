@@ -9,7 +9,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { VERIFICADOR_TOKEN, type VerificadorToken } from '../src/modules/auth/application/ports/ports.js';
-import { COMERCIANTE_REPOSITORY, PUESTO_REPOSITORY } from '../src/modules/merchants/application/ports/ports.js';
+import { ASIGNACION_TRABAJADOR_REPOSITORY, COMERCIANTE_REPOSITORY, PUESTO_REPOSITORY } from '../src/modules/merchants/application/ports/ports.js';
 import type { Comerciante } from '../src/modules/merchants/domain/comerciante.entity.js';
 import type { Puesto } from '../src/modules/merchants/domain/puesto.entity.js';
 import { PROVEEDOR_IDENTIDAD } from '../src/modules/users/application/ports/proveedor-identidad.port.js';
@@ -18,6 +18,7 @@ import { IdentidadFalsa, UsuariosEnMemoria } from '../src/modules/users/applicat
 import { Usuario } from '../src/modules/users/domain/usuario.entity.js';
 import { ErrorNoAutenticado } from '../src/shared/domain/errors.js';
 import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service.js';
+import { AsignacionesEnMemoria } from '../src/modules/merchants/application/use-cases/test-doubles.js';
 
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const AUTH = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -60,6 +61,7 @@ describe('Autenticación y autorización (HTTP)', () => {
       .overrideProvider(PrismaService).useValue({})
       .overrideProvider(USUARIO_REPOSITORY).useValue(usuarios)
       .overrideProvider(COMERCIANTE_REPOSITORY).useValue(new ComerciantesMem())
+      .overrideProvider(ASIGNACION_TRABAJADOR_REPOSITORY).useValue(new AsignacionesEnMemoria())
       .overrideProvider(PUESTO_REPOSITORY).useValue(new PuestosMem())
       .overrideProvider(PROVEEDOR_IDENTIDAD).useValue(new IdentidadFalsa())
       .overrideProvider(VERIFICADOR_TOKEN).useValue(verificador)

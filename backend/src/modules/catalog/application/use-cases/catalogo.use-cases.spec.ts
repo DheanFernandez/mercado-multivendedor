@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorDeValidacion } from '../../../../shared/domain/errors.js';
-import type { CatalogoRepository, FiltroCatalogo, ProductoCatalogo } from '../ports/catalogo.repository.js';
-import { CatalogoProductoNoEncontradoError, ConsultarCatalogo, ObtenerDetalleCatalogo } from './catalogo.use-cases.js';
+import type { CatalogoRepository, DisponibilidadPort, FiltroCatalogo, ProductoCatalogo } from '../ports/catalogo.repository.js';
+import { AgregarDisponibilidad, CatalogoProductoNoEncontradoError, ConsultarCatalogo, ObtenerDetalleCatalogo } from './catalogo.use-cases.js';
 
 const UUID = '00000000-0000-4000-8000-000000000001';
 const item: ProductoCatalogo = {
@@ -56,5 +56,40 @@ describe('ObtenerDetalleCatalogo', () => {
     await expect(caso.ejecutar(UUID)).resolves.toBe(item);
     await expect(caso.ejecutar('00000000-0000-4000-8000-0000000000ff')).rejects.toBeInstanceOf(CatalogoProductoNoEncontradoError);
     await expect(caso.ejecutar('no-uuid')).rejects.toBeInstanceOf(CatalogoProductoNoEncontradoError);
+  });
+});
+
+describe('AgregarDisponibilidad (spec 004, E6-B)', () => {
+  const OTRO = '00000000-0000-4000-8000-000000000002';
+  const otro: ProductoCatalogo = { ...item, id: OTRO, nombre: 'Camote' };
+  const puerto = (m: Map<string, number>): DisponibilidadPort & { pedidos: string[][] } => {
+    const pedidos: string[][] = [];
+    return { pedidos, async disponibles(ids) { pedidos.push([...ids]); return m; } };
+  };
+
+  it('CA-E6-06 · disponible = unidades > 0; un producto que falta en la respuesta no está disponible', async () => {
+    const p = puerto(new Map([[UUID, 3]]));
+    const r = await new AgregarDisponibilidad(p).ejecutar([item, otro]);
+    expect(r.map((x) => [x.id, x.disponible])).toEqual([[UUID, true], [OTRO, false]]);
+    expect(p.pedidos).toEqual([[UUID, OTRO]]); // una sola consulta por página
+  });
+
+  it('CA-E6-08 · nunca expone cantidades: solo añade el booleano', async () => {
+    const [r] = await new AgregarDisponibilidad(puerto(new Map([[UUID, 37]]))).ejecutar([item]);
+    expect(Object.keys(r!).sort()).toEqual([...Object.keys(item), 'disponible'].sort());
+    expect(JSON.stringify(r)).not.toMatch(/37|stock/i);
+  });
+
+  it('si Inventario falla, devuelve los productos sin el campo (no inventa un valor)', async () => {
+    const roto: DisponibilidadPort = { disponibles: () => Promise.reject(new Error('sin conexión')) };
+    const [r] = await new AgregarDisponibilidad(roto).ejecutar([item]);
+    expect(r).toEqual(item);
+    expect(r).not.toHaveProperty('disponible');
+  });
+
+  it('una página vacía no consulta Inventario', async () => {
+    const p = puerto(new Map());
+    expect(await new AgregarDisponibilidad(p).ejecutar([])).toEqual([]);
+    expect(p.pedidos).toHaveLength(0);
   });
 });
