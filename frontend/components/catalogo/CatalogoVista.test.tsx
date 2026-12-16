@@ -209,7 +209,7 @@ describe("CatalogoVista · el logotipo oculta y muestra el panel lateral (E1: CA
     m.buscarCatalogo.mockResolvedValue(pagina([producto(1), producto(2)]));
     const { container } = montar("/catalogo", { conEncabezado: true });
     await screen.findByRole("heading", { name: "Producto 1" });
-    const marca = screen.getByRole("button", { name: "Mercado de Abastos: panel de categorías" });
+    const marca = screen.getByRole("button", { name: "Mercado Multivendedor: panel de categorías" });
     const panel = lateral();
     const rejilla = container.querySelector("[data-panel]")!;
     expect(panel).toHaveAttribute("id", ID_PANEL_LATERAL);
@@ -237,11 +237,11 @@ describe("CatalogoVista · el logotipo oculta y muestra el panel lateral (E1: CA
     m.buscarCatalogo.mockResolvedValue(pagina([producto(1)]));
     const primera = montar("/catalogo", { conEncabezado: true });
     await screen.findByRole("heading", { name: "Producto 1" });
-    await userEvent.click(screen.getByRole("button", { name: /Mercado de Abastos/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Mercado Multivendedor/ }));
     primera.unmount();
     montar("/catalogo", { conEncabezado: true });
     await screen.findByRole("heading", { name: "Producto 1" });
-    expect(screen.getByRole("button", { name: /Mercado de Abastos/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /Mercado Multivendedor/ })).toHaveAttribute("aria-expanded", "false");
     expect(lateral()).toHaveAttribute("inert");
   });
 });
@@ -271,7 +271,7 @@ describe("CatalogoVista · panel superpuesto en móvil (E1: CA-CAT-17)", () => {
   it("el logotipo también lo abre; se cierra con «Cerrar», con el fondo y con «Ver productos»", async () => {
     montar("/catalogo", { conEncabezado: true });
     await screen.findByRole("heading", { name: "Producto 1" });
-    const marca = screen.getByRole("button", { name: /Mercado de Abastos/ });
+    const marca = screen.getByRole("button", { name: /Mercado Multivendedor/ });
     expect(marca).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.click(marca);

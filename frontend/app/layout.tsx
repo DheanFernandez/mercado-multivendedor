@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Mercado de Abastos", template: "%s · Mercado de Abastos" },
+  title: { default: "Mercado Multivendedor", template: "%s · Mercado Multivendedor" },
   description: "Marketplace multivendedor del mercado de abastos: productos frescos de varios puestos en un solo lugar.",
 };
 
